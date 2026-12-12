@@ -17,7 +17,11 @@ target_include_directories(diablo_game_cpp PUBLIC
   "${DIABLO_RECON_DIR}/source"
   "${DIABLO_RECON_DIR}/glibdev")
 
+option(DIABLO_PORT_TRACE "Print boot milestones (PORT_TRACE)" ON)
 target_compile_definitions(diablo_game_cpp PUBLIC DIABLO_PORT=1)
+if(DIABLO_PORT_TRACE)
+  target_compile_definitions(diablo_game_cpp PUBLIC DIABLO_PORT_TRACE=1)
+endif()
 
 # gnu++98 (gcc 2.7 era sources); plain char is signed on the MIPS game lane (-fsigned-char).
 # -w: the decompilation is warning-noisy; -Wno-error=return-mismatch keeps one legacy `return;` in an int function a warning.

@@ -20,6 +20,7 @@ extern int GAL_SortUsedRegionsByAddress__c(unsigned long);
 extern void cdromdirectoryentry__c(char *, int *, int *);
 extern int decrunch__c(unsigned char *, const unsigned char *, int);
 
+extern void PSX_IrqPoll(void);
 void systemtask(int argument) { systemtask__c(argument); }
 void initpsxcdrom(void) { initpsxcdrom__c(); }
 void loadfileatadr(char *name, unsigned char *address) { loadfileatadr__c(name, address); }

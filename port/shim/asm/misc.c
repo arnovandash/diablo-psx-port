@@ -37,6 +37,9 @@ struct port_lnk_opts {
 };
 struct port_lnk_opts OPT_LinkerOpts = { 2ul * 1048576ul, 0x1800ul, (void *)0x80010000, port_work_ram,
                                         PORT_WORK_RAM_BYTES, 1ul, 1ul, 0ul };
+int OPT_FileSystem = 1;   /* 1 = CD file system (CdIO), 0 = dev-kit PC link */
+int OPT_DevKit = 1;
+int OPT_NoQuests = 0;
 void *OPT_FreeMemStart = port_work_ram;
 unsigned long OPT_FreeMemSize = PORT_WORK_RAM_BYTES;
 

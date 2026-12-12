@@ -15,7 +15,9 @@
 
 get_filename_component(DIABLO_PORT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
-set(DIABLO_WORK_RAM_BYTES 16777216 CACHE STRING "Size of the GAL work RAM arena in bytes")
+# 14 MiB: the arena (and so every primitive/OT) must stay below 0x1000000 because PsyCross primitive tags hold
+# 24-bit addresses when USE_EXTENDED_PRIM_POINTERS=0 (static data below it is about 1 MiB).
+set(DIABLO_WORK_RAM_BYTES 14680064 CACHE STRING "Size of the GAL work RAM arena in bytes")
 set(DIABLO_TASK_STACK_SCALE 4 CACHE STRING "Multiplier applied to TASKER task stack sizes (fiber C stacks)")
 set(DIABLO_PSYCROSS_INCLUDE "${DIABLO_PORT_ROOT}/third_party/PsyCross/include" CACHE PATH "PsyCross include dir")
 
@@ -44,7 +46,7 @@ set(DIABLO_GAME_C_RECON_SOURCES
     ${_R}/eaclib/timer.c       ${_R}/eaclib/validmem.c   ${_R}/eaclib/vars.c)
 
 set(DIABLO_GAME_C_SHIM_SOURCES
-    ${_S}/hw_stub.c ${_S}/gccrt.c ${_S}/ddx_posix.c ${_S}/tasker_fiber.c
+    ${_S}/sigfix.c ${_S}/hw_stub.c ${_S}/gccrt.c ${_S}/ddx_posix.c ${_S}/tasker_fiber.c
     ${_S}/asm/gte_emu.c ${_S}/asm/gte.c ${_S}/asm/ablock.c ${_S}/asm/crunch.c
     ${_S}/asm/eaclib_asm.c ${_S}/asm/misc.c ${_S}/asm/textab.c)
 

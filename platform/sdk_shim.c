@@ -1,0 +1,301 @@
+/* platform/sdk_shim.c -- host equivalents of the PsyQ kernel/library services PsyCross lacks or stubs:
+ * interrupt emulation (root counter 2 tick, "interrupt points"), BIOS events, critical sections, root counters,
+ * memory card (no card present), multitap (none), file API, plus a once-per-name stub-hit log.
+ *
+ * Interrupt model: the PSX code relies on interrupts (timer tick, CD ready) firing while it busy-waits. The host
+ * is single threaded, so interrupts are delivered synchronously from PSX_IrqPoll(), which is called from every
+ * place the game can wait: VSync (wrapped), gettick(), CD sync/spin loops. Handlers must not block.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+#include "vcd/vcd.h"
+
+/* ---------------------------------------------------------------------------------------- stub-hit log */
+#define MAX_STUBS 256
+static const char *stub_names[MAX_STUBS];
+static int stub_count;
+void host_stub_hit(const char *name)
+{
+    int i;
+    for (i = 0; i < stub_count; i++) if (stub_names[i] == name || !strcmp(stub_names[i], name)) return;
+    if (stub_count < MAX_STUBS) stub_names[stub_count++] = name;
+    printf("[stub] %s\n", name);
+}
+#define STUB() host_stub_hit(__func__)
+
+/* ---------------------------------------------------------------------------------------- time */
+static double now_ms(void)
+{
+#ifdef __EMSCRIPTEN__
+    return emscripten_get_now();
+#else
+    return 0;
+#endif
+}
+
+/* ---------------------------------------------------------------------------------------- IRQs */
+#define NIRQ 16
+static void (*irq_handler[NIRQ])(void);
+static double rc2_period_ms;      /* 0 = not running */
+static double rc2_next_ms;
+static unsigned long rc2_target;
+static int rc2_running;
+static int in_irq;
+static unsigned long poll_calls;
+static double last_yield_ms;
+
+void *InterruptCallback(int irq, void (*func)(void))
+{
+    void *old = 0;
+    if (irq >= 0 && irq < NIRQ) { old = (void *)irq_handler[irq]; irq_handler[irq] = func; }
+    printf("[irq] InterruptCallback(%d, %p)\n", irq, (void *)func);
+    return old;
+}
+
+long SetRCnt(unsigned long spec, unsigned short target, long mode)
+{
+    unsigned long ch = spec & 0xffff;
+    (void)mode;
+    if (ch == 2) { rc2_target = target ? target : 0x10000; rc2_period_ms = rc2_target * 1000.0 / 4233600.0; }
+    return ch <= 2;
+}
+long StartRCnt(unsigned long spec)
+{
+    unsigned long ch = spec & 0xffff;
+    if (ch == 2 && rc2_period_ms > 0) { rc2_running = 1; rc2_next_ms = now_ms() + rc2_period_ms; }
+    return ch <= 2;
+}
+long StopRCnt(unsigned long spec) { if ((spec & 0xffff) == 2) rc2_running = 0; return 1; }
+long ResetRCnt(unsigned long spec) { (void)spec; return 1; }
+long GetRCnt(unsigned long spec)
+{
+    /* counters 0/1 only free-run; value is low 16 bits of the pixel/hblank clock */
+    (void)spec;
+    return (long)(unsigned long)(now_ms() * 4233.6) & 0xffff;
+}
+
+/* debug: GSYS_MarkStack records stack marks here; a clobbered mark is reported with the wasm stack of the poller */
+unsigned int *port_stackmarks[16];
+int port_nstackmarks;
+void port_register_stackmark(void *stack) { if (port_nstackmarks < 16) port_stackmarks[port_nstackmarks++] = (unsigned int *)stack; }
+void port_check_stackmarks(const char *tag) { extern void port_check_marks_impl(const char *); port_check_marks_impl(tag); }
+static void check_stackmarks_tag(const char *tag);
+static void check_stackmarks(void) { check_stackmarks_tag("poll"); }
+void port_check_marks_impl(const char *tag) { check_stackmarks_tag(tag); }
+static void check_stackmarks_tag(const char *tag)
+{
+    int i;
+    for (i = 0; i < port_nstackmarks; i++)
+        if (port_stackmarks[i] && *port_stackmarks[i] != 0xabcd0123u) {
+            printf("[stackmark] %p clobbered: %08x (detected at %s)\n", (void *)port_stackmarks[i], *port_stackmarks[i], tag);
+#ifdef __EMSCRIPTEN__
+            EM_ASM({ console.log("[stackmark] poller stack:\n" + new Error().stack); });
+#endif
+            port_stackmarks[i] = 0;
+        }
+}
+
+void PSX_IrqPoll(void)
+{
+    double now;
+    check_stackmarks();
+    if (in_irq) return;
+    in_irq = 1;
+    now = now_ms();
+    if (rc2_running && irq_handler[6]) {
+        int n = 0;
+        while (now >= rc2_next_ms && n < 512) {
+            irq_handler[6]();
+            rc2_next_ms += rc2_period_ms;
+            n++;
+        }
+        if (now >= rc2_next_ms) rc2_next_ms = now + rc2_period_ms;   /* dropped ticks (tab was suspended) */
+    }
+    vcd_poll();
+    in_irq = 0;
+#ifdef __EMSCRIPTEN__
+    /* keep the browser alive during long spin waits: yield about every 8 ms */
+    if ((++poll_calls & 0x3f) == 0 && now - last_yield_ms > 8.0) {
+        last_yield_ms = now;
+        emscripten_sleep(0);
+    }
+#endif
+}
+
+extern int DrawSync(int mode);
+void PSX_SpinPoll(int site)
+{
+    static int last_site;
+    last_site = site;
+    static unsigned spins;
+    static unsigned long total;
+#ifdef __EMSCRIPTEN__
+    /* diagnostic: a spin loop that never ends is a missing interrupt. Dump where we are (wasm stack names). */
+    if (++total == 3000 || total == 60000 || total == 1000000)
+        EM_ASM({ console.log("[spin] still spinning, call " + $0 + " site line " + $1 + ":\n" + new Error().stack); }, (int)total, site);
+#endif
+    PSX_IrqPoll();
+    DrawSync(0);   /* fires the game's DrawSync callback (clears PRIM_BUFFER.Drawing) */
+#ifdef __EMSCRIPTEN__
+    if ((++spins & 1) == 0) emscripten_sleep(0);   /* vblank/PsyCross callbacks run from the browser event loop */
+#endif
+}
+
+/* wasm-ld --wrap=VSync: every VSync is an interrupt point. */
+extern int __real_VSync(int mode);
+int __wrap_VSync(int mode)
+{
+    PSX_IrqPoll();
+    return __real_VSync(mode);
+}
+
+/* PsyCross' ResetCallback clears the VSync callback; the game installs it (VID_OpenModule) before calling
+ * ResetCallback (SYSI_Init) and expects it to survive, as on the real libetc. */
+extern int __real_ResetCallback(void);
+extern int VSyncCallback(void (*f)(void));
+int __wrap_ResetCallback(void)
+{
+    int cb = VSyncCallback(0);
+    int r = __real_ResetCallback();
+    VSyncCallback((void (*)(void))cb);
+    return r;
+}
+
+/* ---------------------------------------------------------------------------------------- critical sections */
+static int crit_depth;
+int EnterCriticalSection(void) { crit_depth++; return 1; }
+void ExitCriticalSection(void) { if (crit_depth > 0) crit_depth--; }
+int SwEnterCriticalSection(void) { return EnterCriticalSection(); }
+void SwExitCriticalSection(void) { ExitCriticalSection(); }
+void FlushCache(void) { }
+long GetSp(void) { return 0; }
+long SetSp(unsigned long sp) { (void)sp; STUB(); return 0; }
+long GetGp(void) { return 0; }
+void _96_init(void) { }
+void _96_remove(void) { }
+void ChangeClearPAD(long v) { (void)v; }
+long ChangeClearRCnt(long t, long m) { (void)t; (void)m; return 0; }
+
+/* ---------------------------------------------------------------------------------------- BIOS events */
+typedef struct { unsigned long desc; long spec; long mode; long (*func)(void); int open, enabled, flag; } Event;
+#define MAXEV 64
+static Event events[MAXEV];
+
+long OpenEvent(unsigned long desc, long spec, long mode, long (*func)(void))
+{
+    int i;
+    for (i = 0; i < MAXEV; i++) if (!events[i].open) {
+        events[i].desc = desc; events[i].spec = spec; events[i].mode = mode; events[i].func = func;
+        events[i].open = 1; events[i].enabled = 0; events[i].flag = 0;
+        return 0xF1000000L | i;
+    }
+    STUB(); return -1;
+}
+long CloseEvent(long ev) { int i = ev & 0xff; if (i < MAXEV) events[i].open = 0; return 1; }
+long EnableEvent(long ev) { int i = ev & 0xff; if (i < MAXEV) events[i].enabled = 1; return 1; }
+long DisableEvent(long ev) { int i = ev & 0xff; if (i < MAXEV) events[i].enabled = 0; return 1; }
+long TestEvent(long ev)
+{
+    int i = ev & 0xff;
+    PSX_IrqPoll();
+    if (i < MAXEV && events[i].open && events[i].flag) { events[i].flag = 0; return 1; }
+    return 0;
+}
+long WaitEvent(long ev)
+{
+    while (!TestEvent(ev)) { PSX_IrqPoll(); }
+    return 1;
+}
+void DeliverEvent(unsigned long desc, long spec)
+{
+    int i;
+    for (i = 0; i < MAXEV; i++)
+        if (events[i].open && events[i].enabled && events[i].desc == desc && events[i].spec == spec) {
+            if (events[i].mode == 0x1000 && events[i].func) events[i].func();   /* EvMdINTR */
+            else events[i].flag = 1;
+        }
+}
+void UnDeliverEvent(unsigned long desc, long spec) { (void)desc; (void)spec; }
+
+/* ---------------------------------------------------------------------------------------- memory card: none present */
+#define HwCARD  0xf0000011UL
+#define SwCARD  0xf4000001UL
+#define EvSpIOE 0x0004
+#define EvSpERROR 0x8000
+#define EvSpTIMOUT 0x0100
+#define EvSpNEW 0x2000
+static void card_no_card(int sw)
+{
+    DeliverEvent(sw ? SwCARD : HwCARD, EvSpTIMOUT);
+}
+void InitCARD(long val) { (void)val; }
+long StartCARD(void) { return 1; }
+void StopCARD(void) { }
+void _bu_init(void) { }
+long _card_info(long chan) { (void)chan; card_no_card(0); return 1; }
+long _card_clear(long chan) { (void)chan; card_no_card(0); return 1; }
+long _card_load(long chan) { (void)chan; card_no_card(1); return 1; }
+long _card_read(long chan, long block, unsigned char *buf) { (void)chan; (void)block; (void)buf; card_no_card(1); return 1; }
+long _card_write(long chan, long block, unsigned char *buf) { (void)chan; (void)block; (void)buf; card_no_card(1); return 1; }
+long _card_wait(long chan) { (void)chan; return 1; }
+long _card_status(long chan) { (void)chan; return 0; }
+long _card_auto(long v) { (void)v; return 0; }
+long _card_chan(void) { return 0; }
+long _card_format(long chan) { (void)chan; card_no_card(1); return 0; }
+long _new_card(void) { return 0; }
+long _get_errno(void) { return 0; }
+
+/* BIOS file API (memcard.cpp: open/close/read/write/erase/format/firstfile/nextfile). No card: every open fails.
+ * The names clash with libc; the game's declarations use PsyQ signatures so these are strong definitions that win
+ * over libc's (libc's file API is not used by the game). */
+long open(const char *name, long flags) { (void)name; (void)flags; return -1; }
+long psx_lseek(long fd, long off, long whence) { (void)fd; (void)off; (void)whence; return -1; }
+long close(long fd) { (void)fd; return -1; }
+long read(long fd, void *buf, long n) { (void)fd; (void)buf; (void)n; return -1; }
+long write(long fd, void *buf, long n) { (void)fd; (void)buf; (void)n; return -1; }
+long erase(const char *name) { (void)name; return 0; }
+long format(const char *dev) { (void)dev; return 0; }
+void *firstfile(const char *pat, void *dir) { (void)pat; (void)dir; return 0; }
+void *nextfile(void *dir) { (void)dir; return 0; }
+
+/* ---------------------------------------------------------------------------------------- libtap / libetc pad */
+extern void PadInitDirect(unsigned char *pad1, unsigned char *pad2);
+extern void PadStartCom(void);
+void InitTAP(unsigned char *bufA, long lenA, unsigned char *bufB, long lenB)
+{
+    (void)lenA; (void)lenB;
+    PadInitDirect(bufA, bufB);   /* single pads, PADRAW layout (34 byte buffers) */
+}
+void StartTAP(void) { PadStartCom(); }
+void StopTAP(void) { }
+/* PadInit (libetc) is a PsyCross stub; libpad does the work via InitTAP above. */
+
+/* ---------------------------------------------------------------------------------------- SPU */
+unsigned long SpuWrite0(unsigned long size) { STUB(); return size; }
+
+/* ---------------------------------------------------------------------------------------- PsyCross internals */
+void PsyX_CDStream_Stop(void) { }
+
+/* ---------------------------------------------------------------------------------------- PsyQ ctype (_ctype_) */
+/* PsyQ 4.0 ctype.h: (_ctype_ + 1)[c]: _U 1, _L 2, _N 4, _S 8, _P 0x10, _C 0x20, _X 0x40, _B 0x80 */
+char _ctype_[257];
+__attribute__((constructor)) static void ctype_init(void)
+{
+    int c;
+    for (c = 0; c < 256; c++) {
+        int f = 0;
+        if (c >= 'A' && c <= 'Z') f |= 1;
+        if (c >= 'a' && c <= 'z') f |= 2;
+        if (c >= '0' && c <= '9') f |= 4;
+        if (c == ' ' || (c >= 9 && c <= 13)) f |= 8;
+        if ((c > 32 && c < 127) && !(f & 7)) f |= 0x10;
+        if (c < 32 || c == 127) f |= 0x20;
+        if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')) f |= 0x40;
+        if (c == ' ') f |= 0x80;
+        _ctype_[c + 1] = (char)f;
+    }
+}

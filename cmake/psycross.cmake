@@ -25,6 +25,12 @@ if(EMSCRIPTEN)
   # Emscripten provides GL; the desktop glad loader must not be built.
   list(FILTER _pc_c EXCLUDE REGEX "glad\\.c$")
 endif()
+if(DIABLO_LINK_GAME)
+  # The game build replaces PsyCross' libcd (disc image + SDL stream thread) with platform/vcd and its
+  # libapi (events/cards/file stubs, root counters) with platform/sdk_shim.c.
+  list(FILTER _pc_c EXCLUDE REGEX "psx/(LIBCD|LIBAPI)\\.C$")
+  list(FILTER _pc_cpp EXCLUDE REGEX "cd/PsyX_CDStream\\.cpp$")
+endif()
 set_source_files_properties(${_pc_c} PROPERTIES LANGUAGE C)
 
 add_library(psycross STATIC ${_pc_c} ${_pc_cpp})

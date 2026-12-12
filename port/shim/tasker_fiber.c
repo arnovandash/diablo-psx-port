@@ -47,7 +47,9 @@ void TSKF_Start(TASK *T, TSKF_ENTRY entry)
         fib_set(T, f);
     }
     f->entry = entry;
-    base = ((uintptr_t)T->Stack + 15u) & ~(uintptr_t)15u;
+    /* The game's stack-flood mark lives in the first word of T->Stack, and -sSTACK_OVERFLOW_CHECK writes its own
+     * cookie at the fiber's stack limit: keep the C stack 16 bytes above the mark so they do not collide. */
+    base = ((uintptr_t)T->Stack + 16u + 15u) & ~(uintptr_t)15u;
     top = ((uintptr_t)T->Stack + T->StackSize) & ~(uintptr_t)15u;
     emscripten_fiber_init(&f->fiber, trampoline, T, (void *)base, (size_t)(top - base),
                           f->asyncify_buf, TSK_PORT_ASYNCIFY_STACK_BYTES);
