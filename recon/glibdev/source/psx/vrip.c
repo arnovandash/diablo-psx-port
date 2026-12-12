@@ -1,3 +1,8 @@
+#ifdef DIABLO_PORT
+/* Climax's vsprintf/_doprnt (PsyQ va_list == char *, MIPS stack varargs ABI) is compiled out on the host:
+ * libc supplies vsprintf and friends, and wasm32's va_list is not a char * walk over the stack. */
+typedef int vrip_port_empty_tu;
+#else
 
 
 /*	Fucked up bodged out hack and downright steal of
@@ -491,3 +496,4 @@ int _doprnt(const char *fmt0, va_list argp, FILE *fp)
  */
 /* #define FAST_LDOUBLE_CONVERSION */
 
+#endif /* !DIABLO_PORT */

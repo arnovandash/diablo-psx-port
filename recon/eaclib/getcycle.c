@@ -2,6 +2,9 @@
  * No source twin; reconstructed from the retail object.  The counter/IRQ-status reads are MMIO
  * accessors; getcycle merges the low halfword of getcycleticks above the 16-bit count with lwl. */
 #define LIBTEXT __attribute__((section(".text.lib")))
+#ifdef DIABLO_PORT
+#include "port/shim/hw.h"
+#endif
 
 extern void savegp(unsigned int *out);
 extern void restoregp(unsigned int value);
@@ -36,6 +39,10 @@ void restoregetcycle(void)
 
 void initgetcycle(void)
 {
+#ifdef DIABLO_PORT
+    /* No IRQ5 / root counter hardware: getcycle() reads the host counter directly (hw.h). */
+    hw_rcnt1_set_mode(0x258);
+#else
     EnterCriticalSection();
     InterruptCallback(5, getcycleint);
     addexit(restoregetcycle);
@@ -43,11 +50,15 @@ void initgetcycle(void)
     *(int *)0x1F801114 = 0x258;             /* root counter 1 mode */
     StartRCnt(0xF2000001);
     ExitCriticalSection();
+#endif
 }
 
 /* count = (getcycleticks << 16 | RCnt1 count) + 0x10000 if the counter-1 IRQ is still pending */
 int getcycle(void)
 {
+#ifdef DIABLO_PORT
+    return (int)hw_rcnt1_ticks();   /* the 32 bit total == (getcycleticks << 16 | count) + pending wrap */
+#else
     int count;
     int pending;
 
@@ -59,14 +70,19 @@ int getcycle(void)
                       "addu %0,%0,%1"
                       : "=r"(count), "=r"(pending));
     return count;
+#endif
 }
 
 int shortgetcycle(void)
 {
+#ifdef DIABLO_PORT
+    return (short)hw_rcnt1_value();
+#else
     int count;
     int pending;
 
     __asm__ volatile ("lh %0,0x1f801110" : "=r"(count));
     __asm__ volatile ("lw %0,0x1f801070" : "=r"(pending));
     return (short)count;
+#endif
 }

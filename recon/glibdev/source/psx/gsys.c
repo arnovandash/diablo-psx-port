@@ -24,7 +24,11 @@ extern unsigned long GetSp( void );				/* PsyQ 4.0 KERNEL.H */
 /*	Glib
 	---- */
 #include "glibdev/gsys.h"
+#ifdef DIABLO_PORT
+#include "port/shim/hw.h"				/* port_work_ram: GAL arena replacing the FirstFreeByte..stack span */
+#else
 extern void FirstFreeByte(void);				/* GSYSASM.H: first byte after the linked image (@0x80163E20) */
+#endif
 
 
 /* ---------------------------------------------------------------------------
@@ -51,7 +55,9 @@ extern int ResetCallback(void) ;				/* PsyQ 4.0 LIBETC.H */
 /* ---------------------------------------------------------------------------
 	Define the PSX stack
 	-------------------- */
+#ifndef DIABLO_PORT
 extern int		_stacksize;
+#endif
 
 /* ---------------------------------------------------------------------------
 	Tables
@@ -87,8 +93,15 @@ const MEM_INFO *GSYS_GetWorkMemInfo(void)
 	--------------------------------------------------------------------------- */
 void GSYS_SetStackAndJump(void *Stack,void(*Func)(void *),void *Param)
 {
+#ifdef DIABLO_PORT
+	/* wasm cannot repoint the C stack by hand (and the task scheduler uses fibers instead, see
+	   tasker.c): run Func on the current stack. Callers that never returned (longjmp back) still work. */
+	(void)Stack;
+	Func(Param);
+#else
 	SetSp((unsigned long)Stack);
 	Func(Param);
+#endif
 }	
 
 
@@ -147,8 +160,13 @@ BOOL GSYS_InitMachine(void)
 {
 	ResetCallback();
 
+#ifdef DIABLO_PORT
+	WorkMemInfo.Addr=(void *)port_work_ram;
+	WorkMemInfo.Size=port_work_ram_size;
+#else
 	WorkMemInfo.Addr=(void *)FirstFreeByte;
 	WorkMemInfo.Size=GSYS_MemEnd-(U32)FirstFreeByte-_stacksize;
+#endif
 	return(TRUE);
 }	
 
@@ -193,9 +211,14 @@ BOOL GSYS_CheckPtr(void *Ptr)
 	--------------------------------------------------------------------------- */
 BOOL GSYS_IsStackOutOfBounds(void* Stack, U32 StackSize)
 {
+#ifdef DIABLO_PORT
+	(void)Stack; (void)StackSize;
+	return(FALSE);			/* the host stack is not the task stack (fibers use it only as c_stack) */
+#else
 	U32		ThisSp;
 	ThisSp=GetSp();
 	return(ThisSp < (U32)Stack || ThisSp >= (U32)Stack+StackSize);
+#endif
 }	
 
 /* ---------------------------------------------------------------------------

@@ -11,7 +11,11 @@ extern void purgememadr(void *address);
 extern int openhandlea(char *name, int *handle, int *offset, int *size, int abort);
 extern int handlesector(int handle);
 extern int readhandle(int handle, void *buffer, int size);
+#ifdef DIABLO_PORT
+extern void libclosehandle(int handle);   /* void in eac_fileio.c */
+#else
 extern int libclosehandle(int handle);
+#endif
 extern void loadfiletopup(int msecs);
 extern void reserveioforstream(void);
 extern int returnseekmsecs(int fromsector, int tosector);

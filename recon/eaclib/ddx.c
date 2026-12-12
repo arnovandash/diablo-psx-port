@@ -8,6 +8,11 @@
  * SwapByte: see the comment above its definition. */
 #define LIBTEXT __attribute__((section(".text.lib")))
 
+#ifdef DIABLO_PORT
+/* The dev-kit parallel link (MMIO 0x1F060000, `break 0`) has no host equivalent. The same DDX* API is
+ * provided on POSIX file calls by port/shim/ddx_posix.c. */
+#else
+
 #define DDX_DATAIN  (*(unsigned char *)0x1F060000)
 #define DDX_DATAOUT (*(unsigned char *)0x1F060008)
 #define DDX_STATUS  (*(volatile unsigned char *)0x1F060010)
@@ -158,3 +163,5 @@ void DDXputchar(char c)
 {
     SwapByte(c);
 }
+
+#endif /* !DIABLO_PORT */

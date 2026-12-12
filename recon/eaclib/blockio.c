@@ -28,9 +28,17 @@ extern void libclosehandle(int handle);
 extern int readhandle(int handle, void *buf, int len);
 extern int seekhandle(int handle, int offset);
 extern void psxcdromseek(int sector);
+#ifdef DIABLO_PORT
+extern void psxcdromread(void *buf, int sectors);       /* defined void in cdrom.c */
+#else
 extern int psxcdromread(void *buf, int sectors);
+#endif
 extern void psxcdromasyncseek(int sector);
+#ifdef DIABLO_PORT
+extern void psxcdromasyncread(void *buf, int sectors);   /* defined void in cdrom.c */
+#else
 extern int psxcdromasyncread(void *buf, int sectors);
+#endif
 extern void setasyncreadcallback(void (*func)(int));
 extern void blockmove(void *src, void *dst, int len);
 
@@ -399,7 +407,11 @@ int asyncreadblockhandle(int h, char *buf, int len)
                 if (len <= 0) {
                     if (asyncblockcallbackfunc)
                         asyncblockcallbackfunc();
+#ifdef DIABLO_PORT
+                    return 0;   /* int function; the MIPS build left $v0 unspecified */
+#else
                     return;
+#endif
                 }
                 asyncblockoffset = 0;
                 asyncstartbytes = 0;

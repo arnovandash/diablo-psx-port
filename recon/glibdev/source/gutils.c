@@ -22,6 +22,11 @@ typedef unsigned long U32; typedef long S32;   /* GTYPES.H via gsys.h/gdebug.h *
 #define FALSE 0
 /*	Game
 	컴컴 */
+#ifdef DIABLO_PORT
+/* The decompiled C++ (psxsrc/sysinit.cpp) and gmain.c call GU_InitModule as void; wasm needs the exact type.
+   The real body is GU_InitModule_impl, GU_InitModule (void) is a wrapper at the end of the file. */
+#define GU_InitModule GU_InitModule_impl
+#endif
 BOOL GU_InitModule(void) GLIB_TEXT; void GU_SetRndSeed(U32 *Tab) GLIB_TEXT; U32 GU_GetRnd(void) GLIB_TEXT; S32 GU_GetSRnd(void) GLIB_TEXT; U32 GU_GetRndRange(UINT Range) GLIB_TEXT; UINT GU_AlignVal(UINT w,UINT round) GLIB_TEXT;   /* gutils.h */
 #define TRUE (!FALSE)
 
@@ -130,3 +135,11 @@ UINT GU_AlignVal(UINT w,UINT round)
 
 /* 컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴컴�
 	ends */
+
+#ifdef DIABLO_PORT
+#undef GU_InitModule
+void GU_InitModule(void)
+{
+	GU_InitModule_impl();
+}
+#endif

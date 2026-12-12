@@ -108,11 +108,26 @@ unsigned long dossize = 0;
 unsigned int sequence = 0;
 int autocompact = 1;
 int highwateractive = 1;
+#ifdef DIABLO_PORT
+/* One shared MIPS return-zero body served all these callback types; wasm indirect calls are typed. */
+static void nullreserve(int op, char *name, int size, unsigned int type) { }
+static void nullpurge(int op, EALIB_MEMBLOCK *block) { }
+static void nullfind(int op, void *address) { }
+static void nullmembreak(EALIB_MEMBLOCK *block) { }
+#define NULLCB_RESERVE nullreserve
+#define NULLCB_PURGE   nullpurge
+#define NULLCB_FIND    nullfind
+#define NULLCB_MEMBREAK nullmembreak
+#else
+#define NULLCB_RESERVE (void (*)(int, char *, int, unsigned int))nullfunction
+#define NULLCB_PURGE   (void (*)(int, EALIB_MEMBLOCK *))nullfunction
+#define NULLCB_FIND    (void (*)(int, void *))nullfunction
+#define NULLCB_MEMBREAK (void (*)(EALIB_MEMBLOCK *))nullfunction
+#endif
 void (*membreak)(EALIB_MEMBLOCK *block) = libmembreak;
-void (*reservememcallback)(int op, char *name, int size, unsigned int type) =
-    (void (*)(int, char *, int, unsigned int))nullfunction;
-void (*purgememcallback)(int op, EALIB_MEMBLOCK *block) = (void (*)(int, EALIB_MEMBLOCK *))nullfunction;
-void (*findmemcallback)(int op, void *address) = (void (*)(int, void *))nullfunction;
+void (*reservememcallback)(int op, char *name, int size, unsigned int type) = NULLCB_RESERVE;
+void (*purgememcallback)(int op, EALIB_MEMBLOCK *block) = NULLCB_PURGE;
+void (*findmemcallback)(int op, void *address) = NULLCB_FIND;
 /* small commons, retail .sbss */
 EALIB_MEMBLOCK *emptyblock;
 int *_lv;
@@ -181,7 +196,7 @@ EALIB_MEMCLASS *creatememclass(char *name, int type, void *lowaddress, void *hig
 
 void libmembreak(EALIB_MEMBLOCK *block)
 {
-    membreak = (void (*)(EALIB_MEMBLOCK *))nullfunction;
+    membreak = NULLCB_MEMBREAK;
     abortmessage((abortfile = "cmn/memman.c", abortline = 241,
                   "membreak - MEMORY BLOCK BREAK POINT.\nBLOCK '%s' @ %lx, LENGTH %ld\n"),
                  block->name, block->address, block->datasize);

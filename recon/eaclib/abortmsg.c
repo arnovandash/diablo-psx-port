@@ -6,14 +6,21 @@
  * the PsyQ 4.0 and PsyQ 3.6 lanes.  Owns .sdata 8011C3B4..8011C3CF (override,
  * abortfile, abortline, callfile, callline, abortmessagecallback, "%s") and
  * .rdata 8010EB18..8010EB4B. */
+#ifdef DIABLO_PORT
+#include <stdarg.h>
+#include <stdio.h>
+#else
 typedef void *va_list;                          /* PsyQ STDARG.H */
 #define __va_rounded_size(TYPE) (((sizeof (TYPE) + sizeof (int) - 1) / sizeof (int)) * sizeof (int))
 #define va_start(AP, LASTARG) (AP = ((char *)&(LASTARG) + __va_rounded_size(LASTARG)))
 #define va_end(AP) AP = (char *)0
+#endif
 #define LIBTEXT __attribute__((section(".text.lib")))
 
 extern int debugprint;
+#ifndef DIABLO_PORT
 extern int vsprintf(char *buf, const char *fmt, va_list args);
+#endif
 extern char *strcpy(char *dst, const char *src);
 extern void print(const char *fmt, ...);
 extern void eacexit(void);
@@ -34,7 +41,11 @@ void abortmessage(char *fmt, ...)
     va_list args;
 
     va_start(args, fmt);
+#ifdef DIABLO_PORT
+    vsnprintf(message, sizeof message, fmt, args);   /* host va_list ABI; libc formatter */
+#else
     vsprintf(message, fmt, args);
+#endif
     va_end(args);
     if (override)
         strcpy(message, override);
