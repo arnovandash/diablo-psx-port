@@ -1,0 +1,25 @@
+diff --git a/include/psx/libapi.h b/include/psx/libapi.h
+index 9408cc3..8d807b7 100644
+--- a/include/psx/libapi.h
++++ b/include/psx/libapi.h
+@@ -46,6 +46,7 @@ extern int rename(char* unk00, char *);
+ extern int cd(char* unk00);
+ */
+ 	
++struct EXEC;
+ extern int LoadTest(char*  unk00, struct EXEC *);
+ extern int Load(char * unk00, struct EXEC *);
+ extern int Exec(struct EXEC * unk00, int, char **);
+diff --git a/src/psx/LIBGPU.C b/src/psx/LIBGPU.C
+index cb8483a..f7e1a4a 100644
+--- a/src/psx/LIBGPU.C
++++ b/src/psx/LIBGPU.C
+@@ -573,7 +573,7 @@ void CatPrim(void* p0, void* p1)
+ 	catPrim(p0, p1);
+ }
+ 
+-u_short LoadTPage(u_int* pix, int tp, int abr, int x, int y, int w, int h)
++u_short LoadTPage(u_long* pix, int tp, int abr, int x, int y, int w, int h)
+ {
+ 	RECT16 imageArea;
+ 	imageArea.x = x;

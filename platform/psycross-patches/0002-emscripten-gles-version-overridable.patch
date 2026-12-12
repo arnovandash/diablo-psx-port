@@ -1,0 +1,15 @@
+diff --git a/include/PsyX/PsyX_render.h b/include/PsyX/PsyX_render.h
+index 2908050..c07dcd2 100644
+--- a/include/PsyX/PsyX_render.h
++++ b/include/PsyX/PsyX_render.h
+@@ -14,7 +14,9 @@
+ #   define OGLES_VERSION (3)
+ #elif defined(__EMSCRIPTEN__)
+ #   define RENDERER_OGLES
+-#   define OGLES_VERSION (2)
++#   ifndef OGLES_VERSION
++#       define OGLES_VERSION (2)
++#   endif
+ #elif defined(__ANDROID__)
+ #   define RENDERER_OGLES
+ #   define OGLES_VERSION (3)
