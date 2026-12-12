@@ -20,6 +20,11 @@
 #include "glibdev/tasker.h"
 void GSYS_SetStackAndJump(void *Stack,void(*Func)(void *),void *Param); void GSYS_MarkStack(void * Stack, U32 StackSize); BOOL GSYS_IsStackCorrupted(void * Stack, U32 StackSize);
 #include "glibdev/gdebug.h"
+#ifdef DIABLO_PORT
+/* Fiber based task switching (Emscripten, -sASYNCIFY): see port/shim/tasker_fiber.h. The setjmp/longjmp
+   task switch of the PSX build cannot run in the browser. */
+#include "port/shim/tasker_fiber.h"
+#endif
 typedef struct GAL_STRUCT { int OriginalSize; UINT Offset; } GAL_STRUCT; MHANDLE GAL_AllocMultiStruct(GAL_STRUCT * G,U32 Type,char *Name); void * GAL_Lock(MHANDLE Handle); BOOL GAL_Free(MHANDLE Handle);
 #define NULL_HANDLE -1
 
@@ -58,7 +63,9 @@ static TASK	*	CurrentTask;
 static TASK	*	T;
 
 static U32		MemTypeForTasker;
+#ifndef DIABLO_PORT
 static jmp_buf	SchEnv;			/* The Scheduler's enviroment */
+#endif
 static U32		ExecId;
 static U32		ExecMask;
 static int		TasksActive;
@@ -147,6 +154,9 @@ TASK *	TSK_AddTask(U32 Id,void (*Main)(TASK *T),int StackSize,int DataSize)
 	G[0].OriginalSize=sizeof(TASK);
 	G[1].OriginalSize=DataSize;
 
+#ifdef DIABLO_PORT
+	StackSize*=TSK_PORT_STACK_SCALE;		/* wasm frames/depth differ from MIPS: give the fiber more room */
+#endif
 	if (ExtraStackProtection)
 		G[2].OriginalSize=StackSize+ExtraStackSizeLongs*sizeof(u32);
 	else
@@ -174,6 +184,9 @@ TASK *	TSK_AddTask(U32 Id,void (*Main)(TASK *T),int StackSize,int DataSize)
 		RetTask->Main=Main;
 
 		RetTask->hndTask=hndTask;
+#ifdef DIABLO_PORT
+		TSKF_Init(RetTask);
+#endif
 
 		RetTask->Stack=(void *)(((U32) RetTask)+G[2].Offset);
 		RetTask->StackSize=G[3].Offset-G[2].Offset;
@@ -230,6 +243,34 @@ void TSK_DoTasks(void)
 			if (!T->SleepTime)
 				{
 
+#ifdef DIABLO_PORT
+				/* Run the task's fiber until it yields (TSK_Sleep), dies or restarts. */
+				CurrentTask=T;
+
+				DoPro(T);
+
+				if (T->fToInit)
+					{
+					T->fToInit=0;
+					TSKF_Start(T,ExecuteTask);
+					}
+
+				TSKF_Run(T);
+
+					{
+					/*	Back from the previous task	*/
+					TASK *		NextT;
+
+					NextT=T->Next;
+
+					/*	Top this task if it was intended to die */
+
+					if (T->fToDie)
+						LoTskKill(T);
+
+					T=NextT;
+					}
+#else
 				if (!setjmp(SchEnv))
 					{
 
@@ -262,6 +303,7 @@ void TSK_DoTasks(void)
 
 					T=NextT;
 					}
+#endif
 				}
 			else
 				T=T->Next;
@@ -304,12 +346,19 @@ void TSK_Sleep(int Frames)
 
 	DoEpi(T);
 
+#ifdef DIABLO_PORT
+	/* The fiber switch below is both the setjmp and the longjmp: it returns when the scheduler
+	   resumes this task. */
+	T->SleepTime=Frames;
+	ReturnToSchedulerIfCurrentTask(CurrentTask);
+#else
 	if (!setjmp(T->TskEnv))
 		{
 		/* Saving enviro so go back to scheduler */
 		T->SleepTime=Frames;
 		ReturnToSchedulerIfCurrentTask(CurrentTask);
 		}
+#endif
 }
 
 /*	---------------------------------------------------------------------------
@@ -327,7 +376,11 @@ static void ReturnToSchedulerIfCurrentTask(TASK *T)
 			ASSERT(!"TSK STACK CORRUPTION");
 		}
 
+#ifdef DIABLO_PORT
+	TSKF_Yield(T);
+#else
 	longjmp(SchEnv,1);
+#endif
 }	
 
 /*	---------------------------------------------------------------------------
@@ -413,7 +466,12 @@ void TSK_JumpAndResetStack(void (*RunFunc)(TASK *))
 	if (T)
 		{
 		T->Main=RunFunc;
+#ifdef DIABLO_PORT
+		/* Abandon this fiber's stack: the scheduler restarts the task from ExecuteTask at once. */
+		TSKF_YieldRestart(T);
+#else
 		GSYS_SetStackAndJump((void *)((U32)T->Stack+T->StackSize-sizeof(void *)*4),(void *)ExecuteTask,T);
+#endif
 		}
 }
 
@@ -725,6 +783,10 @@ static void LoTskKill(TASK *T)
 	/* Take out of list of active tasks */
 
 	DetachFromList(&ActiveTasks,T);
+
+#ifdef DIABLO_PORT
+	TSKF_Free(T);			/* fiber record; the GAL block below holds its C stack */
+#endif
 
 	/* Dealloc the task block */
 	GalRet=GAL_Free(T->hndTask);
