@@ -32,9 +32,19 @@ ws.onmessage = e => {
     log.write(`[${((Date.now() - t0) / 1000).toFixed(1)}] EXCEPTION: ${JSON.stringify(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text)}\n`);
 };
 const send = (method, params = {}) => new Promise(r => { pend[++id] = r; ws.send(JSON.stringify({ id, method, params })); setTimeout(() => r(undefined), 15000); });
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
 await send('Runtime.enable'); await send('Page.enable'); await send('Debugger.enable');
 const pauses = (process.env.PAUSE_AT || '').split(',').filter(Boolean).map(Number);
 for (const t of pauses) setTimeout(() => send('Debugger.pause'), t * 1000);
+// KEYS="t:Key,t:Key" presses (held ~120 ms) at t seconds, e.g. KEYS=6:Enter,9:c  (Enter=Start, c=Cross, arrows=dpad)
+if (process.env.KEYS) setTimeout(async () => { for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 400, y: 200, button: 'left', clickCount: 1 }); }, 3000);
+const KEYMAP = { Enter: [13, 'Enter', 'Enter'], ArrowUp: [38, 'ArrowUp', 'ArrowUp'], ArrowDown: [40, 'ArrowDown', 'ArrowDown'],
+  ArrowLeft: [37, 'ArrowLeft', 'ArrowLeft'], ArrowRight: [39, 'ArrowRight', 'ArrowRight'], c: [67, 'KeyC', 'c'], x: [88, 'KeyX', 'x'], v: [86, 'KeyV', 'v'], z: [90, 'KeyZ', 'z'], Space: [32, 'Space', ' '] };
+for (const k of (process.env.KEYS || '').split(',').filter(Boolean)) {
+  const [t, name] = k.split(':'); const [vk, code, key] = KEYMAP[name] || [0, name, name];
+  const ev = type => send('Input.dispatchKeyEvent', { type, windowsVirtualKeyCode: vk, code, key, text: type === 'keyDown' && key.length === 1 ? key : undefined });
+  setTimeout(async () => { await ev('keyDown'); await sleep(250); await ev('keyUp'); }, Number(t) * 1000);
+}
 for (const t of times.split(',').map(Number)) {
   const wait = t * 1000 - (Date.now() - t0);
   if (wait > 0) await sleep(wait);

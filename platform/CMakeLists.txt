@@ -28,7 +28,7 @@ if(EMSCRIPTEN)
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sSTACK_SIZE=1MB
     -sEXPORTED_RUNTIME_METHODS=ccall,cwrap
     -sERROR_ON_UNDEFINED_SYMBOLS=0 -sWARN_ON_UNDEFINED_SYMBOLS=1
-    -sFORCE_FILESYSTEM=1 -Wl,--wrap=VSync -Wl,--wrap=ResetCallback
+    -sFORCE_FILESYSTEM=1 -Wl,--wrap=VSync -Wl,--wrap=ResetCallback -Wl,--wrap=PutDispEnv -Wl,--wrap=DrawOTag
     ${_dbg})
   # Game data staging: platform/vcd/stage_data.sh fills DIABLO_STAGE_DIR (LUMP.BIN, STREAM1.BIN, ...).
   if(EXISTS ${DIABLO_STAGE_DIR}/vcd.idx)

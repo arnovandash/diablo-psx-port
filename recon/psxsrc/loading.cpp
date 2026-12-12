@@ -265,7 +265,11 @@ void PutUpCutScreen(int lev)
     BootScreen = 0;
     VID_SetDBuffer(0);
     PA_SetPauseOk(0);
+#ifdef DIABLO_PORT   /* retail passes DataSize 0 and writes through the NULL Data pointer (harmless on the PSX) */
+    CutScreenTSK = TSK_AddTask(0x4003, (void (*)())PutUpCutScreenTSK, 0x800, 32);
+#else
     CutScreenTSK = TSK_AddTask(0x4003, (void (*)())PutUpCutScreenTSK, 0x800, 0);
+#endif
     ASSERT(CutScreenTSK, 347);
     A = (DEF_ARGS *)CutScreenTSK->Data;
     A->a0 = lev;

@@ -49,7 +49,7 @@ static unsigned char *sysdata;   /* sectors 0..23, 2048 each (user data of syste
 static int inited;
 
 int vcd_sectors_per_second = 2400;
-int vcd_trace = 1;
+int vcd_trace = 0;   /* set 1 to log every seek */
 
 /* ---- drive state ---- */
 static unsigned char dr_mode = 0x20;     /* last Setmode param */

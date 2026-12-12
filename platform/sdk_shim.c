@@ -127,6 +127,8 @@ void PSX_IrqPoll(void)
 }
 
 extern int DrawSync(int mode);
+void PSX_PresentIfPending(void);
+extern int VSync(int mode);
 void PSX_SpinPoll(int site)
 {
     static int last_site;
@@ -139,10 +141,21 @@ void PSX_SpinPoll(int site)
         EM_ASM({ console.log("[spin] still spinning, call " + $0 + " site line " + $1 + ":\n" + new Error().stack); }, (int)total, site);
 #endif
     PSX_IrqPoll();
+    PSX_PresentIfPending();
     DrawSync(0);   /* fires the game's DrawSync callback (clears PRIM_BUFFER.Drawing) */
 #ifdef __EMSCRIPTEN__
     if ((++spins & 1) == 0) emscripten_sleep(0);   /* vblank/PsyCross callbacks run from the browser event loop */
 #endif
+}
+
+/* The PsyCross GPU renders synchronously, so the GPU "drawing finished" interrupt (DrawSync callback) is due right
+ * after DrawOTag returns. The game relies on it arriving between two flushes (PRIM_BUFFER.Drawing). */
+extern void (*drawsync_callback)(void);
+extern void __real_DrawOTag(unsigned long *ot);
+void __wrap_DrawOTag(unsigned long *ot)
+{
+    __real_DrawOTag(ot);
+    if (drawsync_callback) drawsync_callback();
 }
 
 /* wasm-ld --wrap=VSync: every VSync is an interrupt point. */
@@ -150,7 +163,23 @@ extern int __real_VSync(int mode);
 int __wrap_VSync(int mode)
 {
     PSX_IrqPoll();
+    PSX_PresentIfPending();
     return __real_VSync(mode);
+}
+
+/* Frame presentation: the game flips by switching the display environment (VID_DispEnvSend on the vblank
+ * callback). PsyCross only presents (copies the display rectangle of VRAM to the canvas) in PsyX_EndScene, which
+ * nothing calls during normal play, so end the scene whenever a new display environment is put. */
+extern void PsyX_EndScene(void);
+static volatile int present_pending;
+extern void PsyX_UpdateInput(void);
+void PSX_PresentIfPending(void) { if (present_pending) { present_pending = 0; PsyX_UpdateInput();   /* the PSX BIOS pad driver samples once per vblank */ PsyX_EndScene(); } }
+extern void *__real_PutDispEnv(void *env);
+void *__wrap_PutDispEnv(void *env)
+{
+    void *r = __real_PutDispEnv(env);
+    present_pending = 1;   /* runs from the vblank callback: no asyncify sleeps allowed here, present on the main stack */
+    return r;
 }
 
 /* PsyCross' ResetCallback clears the VSync callback; the game installs it (VID_OpenModule) before calling
