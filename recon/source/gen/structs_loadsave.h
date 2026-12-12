@@ -63,7 +63,11 @@ struct CharDataStructDef {   /* sizeof 7648 */
     struct PkPlayerStruct CharSlots[6];   /* +0x0 */
     char ToggleSave[6];   /* +0x1DD0 */
     char spltypesave[6];   /* +0x1DD6 */
-};
+}
+#ifdef DIABLO_PORT   /* reduced view: pad to the 8-aligned full dlg.h layout (7648) */
+__attribute__((aligned(8)))
+#endif
+;
 
 struct PlayerStruct {   /* sizeof 6632 -- opaque; RestoreLoadedData only bulk-copies it (the last 4
                          * bytes, pDiabloKillLevel, are NOT part of the save-file record -- retail

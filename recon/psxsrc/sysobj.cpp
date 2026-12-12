@@ -11,14 +11,19 @@ unsigned char GAL_Free(long Handle);
 void DBG_Error(char *Text, char *File, int Line);
 }
 
+#ifdef DIABLO_PORT   /* wasm32: operator new must take size_t (unsigned long there); the PSX used int */
+typedef unsigned long PSX_NEWSZ;
+#else
+typedef int PSX_NEWSZ;
+#endif
 class SysObj {   /* sizeof 4 */
 public:
     long MemHnd;
     static long NewHnd;
 
     SysObj();
-    void *operator new(int Amount);
-    void *operator new(int Amount, unsigned long RamID);
+    void *operator new(PSX_NEWSZ Amount);
+    void *operator new(PSX_NEWSZ Amount, unsigned long RamID);
     void operator delete(void *ptr);
 };
 
@@ -34,7 +39,7 @@ SysObj::SysObj()
 
 /* @0x80086630 SYSOBJ.CPP */
 #line 76
-void *SysObj::operator new(int Amount)
+void *SysObj::operator new(PSX_NEWSZ Amount)
 {
     DBG_Error(NULL, "psxsrc/SYSOBJ.CPP", 78);
     return 0;
@@ -42,7 +47,7 @@ void *SysObj::operator new(int Amount)
 
 /* @0x8008665C SYSOBJ.CPP */
 #line 88
-void *SysObj::operator new(int Amount, unsigned long RamID)
+void *SysObj::operator new(PSX_NEWSZ Amount, unsigned long RamID)
 {
     long hnd;
     void *RetAddr;

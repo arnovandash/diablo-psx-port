@@ -219,7 +219,11 @@ struct CharDataStructDef {   /* sizeof 7648 */
     struct PkPlayerStruct CharSlots[6];   /* +0x0 */
     char ToggleSave[6];   /* +0x1DD0 */
     char spltypesave[6];   /* +0x1DD6 */
-};
+}
+#ifdef DIABLO_PORT   /* the full dlg.h view has an 8-aligned long long member (size 7648); this reduced view must pad to it */
+__attribute__((aligned(8)))
+#endif
+;
 extern struct CharDataStructDef CharDataStruct;   /* @0x801576F0 */
 BOOL GetSaveStatusMessage(int a, char *Name);   /* @0x8015A67C -- another module */
 void ShowCharacterFiles(int idx, int Spacing, RECT R, int Height);   /* @0x8015A90C -- another module,

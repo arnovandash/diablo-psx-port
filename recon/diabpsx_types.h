@@ -14,9 +14,19 @@ typedef unsigned int  uint;  typedef unsigned char uchar;  typedef unsigned long
 typedef unsigned char UBYTE; typedef unsigned short UWORD; typedef unsigned int UINT;
 typedef unsigned char UCHAR; typedef unsigned short USHORT; typedef unsigned long ULONG;
 #ifdef __cplusplus
-typedef bool BOOL;      /* C++ TUs: gcc-2.7 `bool` (int-sized; mangles as `b` -- TpLoadCallBack__FPUciib) */
+#ifdef DIABLO_PORT
+typedef int BOOL;       /* host: 4-byte BOOL so struct layouts match the PSX (clang bool is 1 byte; no bool normalisation) */
+#else
+typedef bool BOOL;
+#endif      /* C++ TUs: gcc-2.7 `bool` (int-sized; mangles as `b` -- TpLoadCallBack__FPUciib) */
 #else
 typedef unsigned char BOOL;   /* GLIB C headers (SYM TPDEF BOOL = UCHAR) */
+#endif
+#ifdef DIABLO_PORT
+/* extern "C" declarations written with gcc-2.7 mangled names (Foo__Fv) bind to the clang (Itanium) symbol instead */
+#define GCC27_NAME(sym) __asm__(sym)
+#else
+#define GCC27_NAME(sym)
 #endif
 #ifndef NULL
 #define NULL 0
