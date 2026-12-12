@@ -1,0 +1,7 @@
+build/
+build-*/
+data/
+*.bin
+*.BIN
+*.MOV
+.DS_Store
