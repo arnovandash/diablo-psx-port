@@ -33,6 +33,9 @@ extern void initgp(void);
 extern void savegp(unsigned int *out);
 extern void restoregp(unsigned int value);
 extern void _96_remove(void);
+#ifdef DIABLO_PORT
+extern void PSX_SpinPoll(int);
+#endif
 extern int CdInit(void);
 extern int CdSetDebug(int level);
 extern int CdGetToc(CdlLOC *loc);
@@ -170,6 +173,9 @@ int initpsxcdrom(void)
         if (CdGetToc(toc) == 0)
             return 0;
         while (toc->second == 0xff)
+#ifdef DIABLO_PORT
+            PSX_SpinPoll(__LINE__)
+#endif
             ;
         loc.minute = toc[1].minute;
         loc.second = toc[1].second;
@@ -216,6 +222,9 @@ void psxcdromread(void *buf, int sectors)
     setasyncreadcallback(readdonecallback);
     psxcdromasyncread((char *)buf, sectors);
     while (cdreaddone == 0)
+#ifdef DIABLO_PORT
+        PSX_SpinPoll(__LINE__)
+#endif
         ;
     setasyncreadcallback(oldcallback);
     if (asynctimerflag) {

@@ -2,6 +2,11 @@
  * Bodies from the retail oracle (asm/nonmatchings/primpool) + SYM (scratch/tuinfo.py PRIMPOOL.CPP).
  * File statics per SYM class STAT; ThisOt / ThisPrimAddr / AddrToAvoid are this module's EXT .sdata. */
 #include "diabpsx_types.h"
+#ifdef DIABLO_PORT
+#include "port_spin.h"
+#else
+#define PORT_SPIN()
+#endif
 #include "psxsrc/textfileinfo_header.h"   /* GMAN.H inlines: the ".tp"/".dat" pool heads this TU's .sdata */
 #include "psxsrc/psyq.h"
 #include "psxsrc/textdat_header.h"
@@ -33,7 +38,11 @@ struct PRIM_BUFFER {   /* sizeof 28 */
 };
 
 extern "C" {
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns the OT pointer) */
+unsigned long *ClearOTag(unsigned long *ot, int n);
+#else
 void ClearOTag(unsigned long *ot, int n);
+#endif
 void DrawOTag(unsigned long *p);
 void SetDrawArea(DR_MODE *p, RECT *r);
 void SetDrawEnv(DR_ENV *dr_env, DRAWENV *env);
@@ -190,14 +199,14 @@ void PRIM_Flush(void)
 
     PROF_CpuEnd();
     while (PrimBuffers[LastBuffer].Drawing)
-        ;
+        PORT_SPIN();
     PROF_DrawEnd();
     PROF_Draw(&ThisOt[ThisOtSize - 1]);
     DispEnvToPut = &Screens[ScrNum].dispenv;
     VID_DoThisNextSync(SendDispEnv);
     GPUQ_FlushQ();
     while (!VID_NextSyncRoutHasExecuted())
-        ;
+        PORT_SPIN();
     Pb = &PrimBuffers[BufferNum];
     Pb->Drawing = 1;
     ClearPbOnDrawSync(Pb);
@@ -211,6 +220,9 @@ void PRIM_Flush(void)
         SetDrawEnv(&Screens[0].drawenv.dr_env, &Screens[0].drawenv);
         SetDrawEnv(&Screens[1].drawenv.dr_env, &Screens[1].drawenv);
     }
+#ifdef DIABLO_PORT   /* first flush (PRIM_Open) runs with ThisOt == NULL: harmless write to PSX address 0, a fault on the host */
+    if (ThisOt)
+#endif
     AddPrim(ThisOt, &Screens[ScrNum].drawenv.dr_env);
     DrawOTag(Pb->OtList);
     PROF_Restart();
@@ -218,7 +230,7 @@ void PRIM_Flush(void)
     BufferNum = (BufferNum + 1) % BufferDepth;
     Pb = &PrimBuffers[BufferNum];
     while (Pb->Drawing)
-        ;
+        PORT_SPIN();
     ClearOTag(Pb->OtList, Pb->OtSize);
     ThisOt = Pb->OtList;
     ThisPrimAddr = Pb->Prims;
@@ -238,7 +250,7 @@ unsigned long *PRIM_GetCurrentOtList(void)
 static void ClearPbOnDrawSync(PRIM_BUFFER *Pb)
 {
     while (!ClearedYet())
-        ;
+        PORT_SPIN();
     PbToClear = Pb;
 }
 

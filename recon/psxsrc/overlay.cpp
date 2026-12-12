@@ -121,6 +121,9 @@ static void ClearOutOverlays(void)
 #line 186
 void Overlay::ClearOut(void)
 {
+#ifdef DIABLO_PORT   /* all code is linked in on the host: there is no overlay region to clear */
+    return;
+#endif
     ASSERT(Size >= 12, 188);
     memset(Addr, 0, Size);
     memcpy(Addr + Size - sizeof(HaltTab), HaltTab, sizeof(HaltTab));
@@ -135,6 +138,9 @@ void Overlay::Load(void)
 {
     char OverlayFile[256];
 
+#ifdef DIABLO_PORT   /* all code is linked in on the host: loading an overlay only switches CurrentOverlay */
+    return;
+#endif
     SYSI_GetOverlayFs()->ReadAtAddr(FileName, Addr, Size);
     DrawSync(0);
     EnterCriticalSection();

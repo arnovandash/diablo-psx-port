@@ -81,6 +81,10 @@ GLIB_API void DBG_PollHost(void)
 	--------------------------------------------------------------------------- */
 GLIB_API void DBG_Halt(void)
 {
+#ifdef DIABLO_PORT
+	extern void host_halt(const char *why);   /* platform/dbg.c: logs and parks the main loop */
+	host_halt("DBG_Halt");
+#endif
 	while (1);
 }	
 
@@ -115,6 +119,10 @@ GLIB_API void DBG_SetMessageHandler(void (*Func)(char *e,va_list argptr))
 
 GLIB_API void DBG_Error(char *Text,char *File,int Line)
 {
+#ifdef DIABLO_PORT
+	extern void host_report_error(const char *kind, const char *text, const char *file, int line);
+	host_report_error("DBG_Error", Text, File, Line);   /* console: file/line */
+#endif
 	if (ErrorFunc)
 		ErrorFunc(Text,File,Line);
 

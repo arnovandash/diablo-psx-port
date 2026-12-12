@@ -22,6 +22,9 @@ extern int open(char *name, int mode);
 extern int close(int fd);
 extern int read(int fd, void *buf, int len);
 extern int write(int fd, void *buf, int len);
+#ifdef DIABLO_PORT   /* libc's lseek has a 64-bit signature; this is the PsyQ BIOS file API (platform/sdk_shim.c) */
+#define lseek psx_lseek
+#endif
 extern int lseek(int fd, int offset, int whence);
 extern void _96_init(void);
 extern int disablecd;

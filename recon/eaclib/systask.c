@@ -75,6 +75,12 @@ int systemtask(int argument)
     SYSTEM_TASK_CALLBACK callback;
     int index;
 
+#ifdef DIABLO_PORT
+    {
+        extern void PSX_SpinPoll(int);   /* host: libticks only advances when the timer interrupt is delivered */
+        PSX_SpinPoll(__LINE__);
+    }
+#endif
     result = 0;
     if (lastsystemtasktick != libticks) {
         lastsystemtasktick = libticks;

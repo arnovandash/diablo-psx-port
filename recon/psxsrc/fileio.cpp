@@ -113,6 +113,9 @@ int FileIO::FileLen(const char *Name)
 #line 128
 void FileIO::FileNotFound(const char *Name)
 {
+#ifdef DIABLO_PORT
+    { __builtin_printf("[FATAL] FileIO::FileNotFound(%s)\n", Name); }
+#endif
 
     DBG_Halt();
 }
@@ -161,11 +164,17 @@ void FileIO::SetSearchPath(const char *Path)
     ASSERT(GAL_Unlock(hndPath), 0xCF);
 }
 
+#ifdef DIABLO_PORT
+extern "C" void vcd_alias_name(char *name);
+#endif
 /* @0x80085DF8 FILEIO.CPP:215 */
 BOOL FileIO::FindFile(const char *Name, char *Buffa)
 {
     strcpy(Buffa, Name);
     strupr(Buffa);
+#ifdef DIABLO_PORT   /* JP executable on USA data: map JP-only file names (platform/vcd/alias.c) */
+    vcd_alias_name(Buffa);
+#endif
     if (FileExists(Buffa)) {
         return 1;
     } else {

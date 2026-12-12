@@ -168,8 +168,17 @@ short PlayFMV(char *str, int w, int h)
 }
 
 /* @0x800AD128 COREFMV.CPP:197 */
+#ifdef DIABLO_PORT
+extern "C" int port_play_fmv;   /* platform/main.c: FMV (MDEC/STR path) is not ported yet, skipped unless enabled */
+#endif
 extern "C" void play_movie(char *pszMovie)
 {
+#ifdef DIABLO_PORT
+    if (!port_play_fmv) {
+        __builtin_printf("[fmv] skipped %s\n", pszMovie);
+        return;
+    }
+#endif
     /* retail bound: sizeof(FmvTab) / 4 (12), twice the table's 6 entries */
     if (FileSYS != 1) {
         for (int i = 0; i < (int)(sizeof(FmvTab) / 4); i++) {

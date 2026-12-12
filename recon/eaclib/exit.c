@@ -21,6 +21,12 @@ void eacexit(void)
             exitfuncs[i]();
         exitfuncs[i] = 0;
     }
+#ifdef DIABLO_PORT
+    {
+        extern void host_halt(const char *why);
+        host_halt("eacexit");
+    }
+#endif
     printf("%c", 0x1A);
     exit(0);
 }

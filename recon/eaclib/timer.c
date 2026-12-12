@@ -20,8 +20,14 @@ void waitticks(void) LIBTEXT;
 int testticks(void) LIBTEXT;
 void timedwait(int count) LIBTEXT;
 
+#ifdef DIABLO_PORT
+extern void PSX_IrqPoll(void);   /* host: deliver emulated timer/CD interrupts while the game polls */
+#endif
 int gettick(void)
 {
+#ifdef DIABLO_PORT
+    PSX_IrqPoll();
+#endif
     return ticks;
 }
 

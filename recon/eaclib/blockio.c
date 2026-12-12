@@ -2,6 +2,9 @@
  * No source twin for the PSX member (the NFS2 PC beta blockio.c is the Win32
  * variant); reconstructed from the retail oracle.  Retail abort strings name
  * "psx/blockio.c".  Field names of the handle record are inferred. */
+#ifdef DIABLO_PORT
+extern void PSX_SpinPoll(int);
+#endif
 #define LIBTEXT __attribute__((section(".text.lib")))
 
 typedef struct {
@@ -260,6 +263,9 @@ void closeblockhandle(int h)
         libclosehandle(libblockhandle[h].handle);
     else if (asyncactivehandle == h)
         while (asyncblockstatus == 1)
+#ifdef DIABLO_PORT
+            PSX_SpinPoll(__LINE__)
+#endif
             ;
     libblockhandle[h].type = 0;
 }

@@ -125,6 +125,9 @@ void GSYS_MarkStack(void * Stack, U32 StackSize)
 
 	StackStart=Stack;
 	(*StackStart)=STACK_MARK_CODE;
+#ifdef DIABLO_PORT
+	{ extern void port_register_stackmark(void *); port_register_stackmark(Stack); }
+#endif
 }
 
 

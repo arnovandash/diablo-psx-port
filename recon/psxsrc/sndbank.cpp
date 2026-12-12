@@ -107,7 +107,11 @@ void SpuSetCommonAttr(SpuCommonAttr *attr);
 long SpuSetReverbModeParam(SpuReverbAttr *attr);
 long SpuSetReverb(long on_off);
 long SpuReserveReverbWorkArea(long on_off);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+long SpuSetReverbDepth(SpuReverbAttr *attr);
+#else
 void SpuSetReverbDepth(SpuReverbAttr *attr);
+#endif
 void *GAL_Lock(long Handle);   /* @0x80021774 GAL.C:466 */
 unsigned char GAL_Unlock(long Handle);   /* @0x800217DC GAL.C:501 */
 unsigned char GAL_Free(long Handle);   /* @0x80021860 GAL.C:544 */

@@ -1,5 +1,8 @@
 /* EACLIB IOCOORD.C -- PSX CD I/O arbitration between the streamer and the async/loadfile readers.
  * Partial twin: NFS2 PC beta eaclib iocoord.c (topup functions); the rest from the retail object. */
+#ifdef DIABLO_PORT
+extern void PSX_SpinPoll(int);
+#endif
 #define LIBTEXT __attribute__((section(".text.lib")))
 
 extern int timerhz;
@@ -183,6 +186,9 @@ void setstreameriofuncs(void (*task)(void), int (*status)(void), void (*setnotfu
     } else if (streamhasio()) {
         coordinatestream();
         while (streamer_iotaskstatus())
+#ifdef DIABLO_PORT
+            PSX_SpinPoll(__LINE__)
+#endif
             ;
     }
     streamer_iotaskptr = task;

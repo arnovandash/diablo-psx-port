@@ -3,6 +3,7 @@
  * system is the PC link (PCIO) or packed data file (DatIO) on a dev kit, else the CD (CdIO). */
 #include "diabpsx_types.h"
 #include "psxsrc/gman.h"
+#include "port_trace.h"
 
 class PCIO : public FileIO {
 public:
@@ -81,38 +82,60 @@ void SYSI_Init(void)
     struct RECT clrRect;
 
     SaveGP();
+    PORT_TRACE("SYSI_Init: after SaveGP");
     MEM_SetupMem();
+    PORT_TRACE("SYSI_Init: after MEM_SetupMem");
     InitTmalloc();
+    PORT_TRACE("SYSI_Init: after InitTmalloc");
     VID_OpenModule();
+    PORT_TRACE("SYSI_Init: after VID_OpenModule");
     clrRect.x = 0;
     clrRect.y = 0;
     clrRect.w = 320;
     clrRect.h = 256;
     ClearImage(&clrRect, 0, 0, 0);
+    PORT_TRACE("SYSI_Init: after ClearImage");
     clrRect.x = 320;
     ClearImage(&clrRect, 0, 0, 0);
+    PORT_TRACE("SYSI_Init: after ClearImage");
     VID_ScrOn();
+    PORT_TRACE("SYSI_Init: after VID_ScrOn");
     SortOutFileSystem();
+    PORT_TRACE("SYSI_Init: after SortOutFileSystem");
     ResetCallback();
+    PORT_TRACE("SYSI_Init: after ResetCallback");
     if (!TSK_OpenModule(0x8001)) {
         if (!!"Error opening tasker")
             DBG_Error(NULL, "psxsrc/SYSINIT.CPP", 131);
     }
     TSK_SetExtraStackProtection(0);
+    PORT_TRACE("SYSI_Init: after TSK_SetExtraStackProtection");
     GU_InitModule();
+    PORT_TRACE("SYSI_Init: after GU_InitModule");
     GM_Open();
+    PORT_TRACE("SYSI_Init: after GM_Open");
     PA_Open();
+    PORT_TRACE("SYSI_Init: after PA_Open");
     PAD_Open();
+    PORT_TRACE("SYSI_Init: after PAD_Open");
     PutUpCutScreen(11);
+    PORT_TRACE("SYSI_Init: after PutUpCutScreen");
     if (FileSYS == 2)
         BL_LoadDirectory();
     SCR_Open();
+    PORT_TRACE("SYSI_Init: after SCR_Open");
     DEC_Open();
+    PORT_TRACE("SYSI_Init: after DEC_Open");
     OVR_Open();
+    PORT_TRACE("SYSI_Init: after OVR_Open");
     STR_Init();
+    PORT_TRACE("SYSI_Init: after STR_Init");
     SpuInit();
+    PORT_TRACE("SYSI_Init: after SpuInit");
     SPU_OnceOnlyInit();
+    PORT_TRACE("SYSI_Init: after SPU_OnceOnlyInit");
     GLUE_Init();
+    PORT_TRACE("SYSI_Init: after GLUE_Init");
 }
 
 /* @0x80084474 SYSINIT.CPP:182 */

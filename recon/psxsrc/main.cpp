@@ -8,6 +8,7 @@
 #include "psxsrc/gen/structs_main.h"
 #include "psxsrc/gen/externs_main.h"
 #include "psxsrc/gen/protos_main.h"
+#include "port_trace.h"
 
 /* plain-C BIOS calls, no mangled SYM entry (same local-declaration convention as biglump.cpp/fmv.cpp) */
 #ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns int) */
@@ -59,14 +60,19 @@ extern "C" void AppMain(void)
 
 
     Remove96();
+    PORT_TRACE("AppMain: after Remove96");
     SYSI_Init();
+    PORT_TRACE("AppMain: after SYSI_Init");
 
     VER_InitVersion();
+    PORT_TRACE("AppMain: after VER_InitVersion");
 
 
 
     InitPrinty();
+    PORT_TRACE("AppMain: after InitPrinty");
     InitDialog();
+    PORT_TRACE("AppMain: after InitDialog");
 
 
 
@@ -81,7 +87,12 @@ extern "C" void AppMain(void)
 
 
 
+#ifdef DIABLO_PORT   /* JP executable on the USA disc: play in English (STREAM1.*, BACKTXT.ENG, ...) */
+    LANG_SetLang(LANG_ENGLISH);
+#else
     LANG_SetLang(LANG_JAP);
+#endif
+    PORT_TRACE("AppMain: after LANG_SetLang");
 
 
 
@@ -95,15 +106,19 @@ extern "C" void AppMain(void)
 
 
     LoadKanji(LANG_DB_MAIN);
+    PORT_TRACE("AppMain: after LoadKanji");
 
     SetKanjiLoaded(1);
+    PORT_TRACE("AppMain: after SetKanjiLoaded");
 
 
 
 
     Init_GamePad();
+    PORT_TRACE("AppMain: after Init_GamePad");
 
     OVR_LoadFrontend();
+    PORT_TRACE("AppMain: after OVR_LoadFrontend");
 
     ADirtyFlagThatGaryWillLove = 1;
 
@@ -129,6 +144,7 @@ extern "C" void AppMain(void)
 
 
     UPDATEPROGRESS(4);
+    PORT_TRACE("AppMain: after UPDATEPROGRESS");
 
 
 
@@ -196,8 +212,10 @@ static void GameTask(TASK *T)
 
 
     MSG_ClearOutCompMap();
+    PORT_TRACE("GameTask: after MSG_ClearOutCompMap");
 
     UPDATEPROGRESS(4);
+    PORT_TRACE("GameTask: after UPDATEPROGRESS");
 
 
 
@@ -212,17 +230,21 @@ static void GameTask(TASK *T)
 
 
         OVR_LoadFrontend();
+        PORT_TRACE("GameTask: after OVR_LoadFrontend");
 
 
 
 
         InitAllItemsUseable();
+        PORT_TRACE("GameTask: after InitAllItemsUseable");
 
 
 
         alloc_plr();
+        PORT_TRACE("GameTask: after alloc_plr");
 
         ATT_DoAttract();
+        PORT_TRACE("GameTask: after ATT_DoAttract");
 
         if (demo_record_load == 1)
 
@@ -262,6 +284,7 @@ static void GameTask(TASK *T)
         if (gbDoEnding != 0) {
 
             MSG_ClearOutCompMap();
+            PORT_TRACE("GameTask: after MSG_ClearOutCompMap");
             const int end2 = gbDoEnding;
             gbDoEnding = 0;
             DoEnding(end2 - 1);

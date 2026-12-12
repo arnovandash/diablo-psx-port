@@ -2,6 +2,11 @@
  * the two SCREEN_ENV draw/display environments (single or double buffered), the VSync callback
  * (VID_DispEnvSend: frame tick + a one-shot "do this next sync" routine) and the screen offsets. */
 #include "diabpsx_types.h"
+#ifdef DIABLO_PORT
+#include "port_spin.h"
+#else
+#define PORT_SPIN()
+#endif
 
 /* ---------------------------------------------------------------- PsyQ libgpu ---- */
 struct RECT {   /* sizeof 8 */
@@ -149,8 +154,10 @@ void VID_DoThisNextSync(void (*Func)())
 {
     VidWait = 0;
 
-    while (!VID_NextSyncRoutHasExecuted())
+    while (!VID_NextSyncRoutHasExecuted()) {
         VidWait++;
+        PORT_SPIN();
+    }
 
     VbFunc = Func;
 }
