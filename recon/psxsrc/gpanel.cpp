@@ -116,11 +116,11 @@ struct PlayerStruct {
     unsigned char pad6[6632 - (0x15B0 + 8 * 108)];   /* sizeof PlayerStruct = 6632 */
 };
 
-extern "C" BOOL GLUE_Finished__Fv(void);
-extern "C" int VID_GetTick__Fv(void);
-extern "C" void DrawInfoBox__FP4RECT(struct RECT *R);
-extern "C" POLY_G4 *PRIM_GetNextPolyG4__Fv(void);
-extern "C" void DrawSpinner__FiiUcUcUciiibiT8T8Uc(int X, int Y, unsigned char R, unsigned char G, unsigned char B, int A, int C, int D, int E, int OtPos, int F, int G2, int H);
+extern "C" BOOL GLUE_Finished__Fv(void) GCC27_NAME("_Z13GLUE_Finishedv");
+extern "C" int VID_GetTick__Fv(void) GCC27_NAME("_Z11VID_GetTickv");
+extern "C" void DrawInfoBox__FP4RECT(struct RECT *R) GCC27_NAME("_Z11DrawInfoBoxP4RECT");
+extern "C" POLY_G4 *PRIM_GetNextPolyG4__Fv(void) GCC27_NAME("_Z18PRIM_GetNextPolyG4v");
+extern "C" void DrawSpinner__FiiUcUcUciiibiT8T8Uc(int X, int Y, unsigned char R, unsigned char G, unsigned char B, int A, int C, int D, int E, int OtPos, int F, int G2, int H) GCC27_NAME("_Z11DrawSpinneriihhhiiiiiiih");
 
 extern char stextflag;
 extern unsigned char qtextflag, chrflag, questlog, invflag, sbookflag;
@@ -408,7 +408,11 @@ void GPanel::DrawSpell(struct PanelXY *XY, struct PlayerStruct *Plr)
     int X, Y, Anim;
     struct POLY_FT4 *Ft4;
     int SpellNo;
+#ifdef DIABLO_PORT
+    char YT[17] = "\000\000\001\001\001\001\001\000\000\000\377\377\377\377\377\000";   /* 16 bytes + NUL: gcc 2.7 dropped the NUL */
+#else
     char YT[16] = "\000\000\001\001\001\001\001\000\000\000\377\377\377\377\377\000";
+#endif
 
     Y = XY->MainY;
     X = XY->MainX + 1;

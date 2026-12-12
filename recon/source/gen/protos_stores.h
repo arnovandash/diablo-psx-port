@@ -54,7 +54,11 @@ unsigned char AutoPlace(int pnum, int i, int x, int y, unsigned char saveflag);
 unsigned char SpecialAutoPlace(int pnum, int i, int x, int y, unsigned char saveflag);
 void S_HBuyEnter(void);
 unsigned char StoreAutoPlace(void);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+void CalcPlrInv(int pnum, unsigned char loadgfx);
+#else
 int CalcPlrInv(int pnum, unsigned char loadgfx);
+#endif
 void SmithBuyItem(void);
 void WitchRechargeItem(void);
 void StoryIdItem(void);

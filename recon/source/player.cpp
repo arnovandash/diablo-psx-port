@@ -107,7 +107,11 @@ long ExpLvlsTbl[51] = {
     323800420,399335440,490808349,601170414,733825617,892680222,
     1082908612,1310707109,1583495809
 };
+#ifdef DIABLO_PORT
+PlayerStruct plr[2] = { };   /* clang: no int -> enum PLR_MODE for the first member */
+#else
 PlayerStruct plr[2] = { 0 };
+#endif
 /* Retail initialized small-data order; zero values belong to this source TU. */
 int myplr = 0;
 unsigned char deathflag = 0;

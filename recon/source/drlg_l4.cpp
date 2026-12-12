@@ -82,14 +82,19 @@ int l4holdy;
 extern unsigned char dung[20][20];
 extern unsigned char hallok[20];
 extern unsigned char L4dungeon[80][80];
-static unsigned char L4ConvTbl[];
-static unsigned char L4USTAIRS[];
-static unsigned char L4TWARP[];
-static unsigned char L4DSTAIRS[];
-static unsigned char L4PENTA[];
-static unsigned char L4PENTA2[];
+#ifdef DIABLO_PORT   /* clang rejects a tentative static array of unknown bound: give these tables external linkage */
+#define DRLG_TBL extern
+#else
+#define DRLG_TBL static
+#endif
+DRLG_TBL unsigned char L4ConvTbl[];
+DRLG_TBL unsigned char L4USTAIRS[];
+DRLG_TBL unsigned char L4TWARP[];
+DRLG_TBL unsigned char L4DSTAIRS[];
+DRLG_TBL unsigned char L4PENTA[];
+DRLG_TBL unsigned char L4PENTA2[];
 #define L4BTYPES_SIZE 140   /* DRLG_L4Subs needs the count before the table is complete */
-static unsigned char L4BTYPES[];
+DRLG_TBL unsigned char L4BTYPES[];
 
 /* @0x8014F4A8 */
 static void DRLG_L4Shadows();
@@ -2067,10 +2072,10 @@ unsigned char L4dungeon[80][80] = {{0}};
 
 /** A lookup table for the 16 possible patterns of a 2x2 area,
  *  where each cell either contains a SW wall or it doesn't. */
-static unsigned char L4ConvTbl[16] = { 30, 6, 1, 6, 2, 6, 6, 6, 9, 6, 1, 6, 2, 6, 3, 6 };   /* @0x8014F318 */
+DRLG_TBL unsigned char L4ConvTbl[16] = { 30, 6, 1, 6, 2, 6, 6, 6, 9, 6, 1, 6, 2, 6, 3, 6 };   /* @0x8014F318 */
 
 /** Miniset: Stairs up. */
-static unsigned char L4USTAIRS[] = {   /* @0x8014F328 */
+DRLG_TBL unsigned char L4USTAIRS[] = {   /* @0x8014F328 */
     4, 5,
 
     6, 6, 6, 6,
@@ -2086,7 +2091,7 @@ static unsigned char L4USTAIRS[] = {   /* @0x8014F328 */
      0,  0,  0,  0,
 };
 /** Miniset: Stairs up to town. */
-static unsigned char L4TWARP[] = {   /* @0x8014F354 */
+DRLG_TBL unsigned char L4TWARP[] = {   /* @0x8014F354 */
     4, 5,
 
     6, 6, 6, 6,
@@ -2102,7 +2107,7 @@ static unsigned char L4TWARP[] = {   /* @0x8014F354 */
       0,   0,   0,   0,
 };
 /** Miniset: Stairs down. */
-static unsigned char L4DSTAIRS[] = {   /* @0x8014F380 */
+DRLG_TBL unsigned char L4DSTAIRS[] = {   /* @0x8014F380 */
     5, 5,
 
     6, 6, 6, 6, 6,
@@ -2118,7 +2123,7 @@ static unsigned char L4DSTAIRS[] = {   /* @0x8014F380 */
     0,  0,  0,  0, 0,
 };
 /** Miniset: Pentagram. */
-static unsigned char L4PENTA[] = {   /* @0x8014F3B4 */
+DRLG_TBL unsigned char L4PENTA[] = {   /* @0x8014F3B4 */
     5, 5,
 
     6, 6, 6, 6, 6,
@@ -2134,7 +2139,7 @@ static unsigned char L4PENTA[] = {   /* @0x8014F3B4 */
     0,   0,   0,   0, 0,
 };
 /** Miniset: Pentagram portal. */
-static unsigned char L4PENTA2[] = {   /* @0x8014F3E8 */
+DRLG_TBL unsigned char L4PENTA2[] = {   /* @0x8014F3E8 */
     5, 5,
 
     6, 6, 6, 6, 6,
@@ -2151,7 +2156,7 @@ static unsigned char L4PENTA2[] = {   /* @0x8014F3E8 */
 };
 
 /** Maps tile IDs to their corresponding undecorated tile ID. */
-static unsigned char L4BTYPES[L4BTYPES_SIZE] = {   /* @0x8014F41C */
+DRLG_TBL unsigned char L4BTYPES[L4BTYPES_SIZE] = {   /* @0x8014F41C */
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     10, 11, 12, 13, 14, 15, 16, 17, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0,

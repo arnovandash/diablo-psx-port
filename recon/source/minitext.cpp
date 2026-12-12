@@ -416,8 +416,8 @@ void DrawQText(void)
             t -= LetterCount;
             t -= KanjiCount;
         }
-        if (*p == '
-')
+        if (*p == '\n'
+)
             p++;
         if (*p == 0)
             doneflag = 1;

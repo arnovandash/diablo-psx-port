@@ -2727,7 +2727,11 @@ void GetItemStr(int i)
 
     case IT_GOLD: {
         int nGold = item[i]._ivalue;
+#ifdef DIABLO_PORT
+        char *get_pieces_str(int nGold);   /* must match protos_items.h (clang: no overload on return type) */
+#else
         const char *get_pieces_str(int nGold);
+#endif
         sprintf(infostr, GetStr(0x4FF), nGold, get_pieces_str(nGold));
     }
         break;

@@ -3,7 +3,11 @@
 #include "diabpsx_types.h"
 
 void GRL_InitGwin(void);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+unsigned char StartGame(unsigned char bNewGame, unsigned char bSinglePlayer);
+#else
 void StartGame(unsigned char bNewGame, unsigned char bSinglePlayer);
+#endif
 void LittleStart(unsigned char bNewGame, unsigned char bSinglePlayer);
 void alloc_plr(void);
 

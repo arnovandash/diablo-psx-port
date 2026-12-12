@@ -310,7 +310,11 @@ void print_demo_task(TASK *T)
 }
 
 /* PsyQ 4.0 LIBSN.H (verbatim): an SDK asm() macro, allowed by the user ruling (same class as GTE/BIOS) */
+#ifdef DIABLO_PORT
+#define	pollhost()	((void)0)   /* PSX debugger host poll (MIPS break) */
+#else
 #define	pollhost()	asm("break 1024")	/* inline to keep variable scope */
+#endif
 
 /* @0x8009B82C TONY.CPP:259 */
 #line 258

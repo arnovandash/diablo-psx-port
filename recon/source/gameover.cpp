@@ -35,7 +35,11 @@ void GLUE_SuspendGame(void);
 void GLUE_ResumeGame(void);
 void GLUE_SetFinished(BOOL NewFinished);
 void MAIN_RestartGameTask(void);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+BOOL PA_SetPauseOk(BOOL Ok);
+#else
 void PA_SetPauseOk(BOOL Ok);
+#endif
 void InitGamePadVars(void);
 void ToggleOptions(void);
 unsigned long VID_GetTick(void);

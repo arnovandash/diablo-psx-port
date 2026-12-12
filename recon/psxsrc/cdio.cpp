@@ -89,7 +89,11 @@ void BL_WaitForAsyncFinish(void);
 BOOL BL_AsyncLoadDone(void);
 long BL_LoadFileAsync(char *Name, char LumpFile);
 struct STRHDR *BL_OpenStreamFile(char *Name, char LumpFile);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+BOOL BL_CloseStreamFile(struct STRHDR *StreamHND);
+#else
 void BL_CloseStreamFile(struct STRHDR *StreamHND);
+#endif
 void UPDATEPROGRESS(int inc);
 
 extern int CDWAIT;

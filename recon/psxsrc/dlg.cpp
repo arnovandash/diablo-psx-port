@@ -190,8 +190,8 @@ void ChooseCardLoad(void)
     fileinfoflag = 1;
 
     FeAddEntry(0, 0, JustCentre, 0x3B7, NULL, &LargeFont);
-    FeAddEntry(0, 0xC, JustCentre, 0x288, &McLoadCard1Menu, &MediumFont);
-    FeAddEntry(0, 0x30, JustCentre, 0x289, &McLoadCard2Menu, &MediumFont);
+    FeAddEntry(0, 0xC, JustCentre, 0x288, (FeTable *)&McLoadCard1Menu, &MediumFont);
+    FeAddEntry(0, 0x30, JustCentre, 0x289, (FeTable *)&McLoadCard2Menu, &MediumFont);
 }
 
 /* @0x80159A08 DLG.CPP:344 */

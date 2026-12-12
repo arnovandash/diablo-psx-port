@@ -313,7 +313,9 @@ long _card_info(long chan);
 long _card_wait(long chan);
 long _card_read(long chan, long block, unsigned char *buf);
 int VSync(int mode);
+#ifndef DIABLO_PORT   /* libc prototype comes from cstring.h / <string.h> */
 void *memset(void *s, int c, unsigned int n);
+#endif
 TASK *TSK_AddTask(unsigned long Id, void (*Main)(TASK *), int StackSize, int DataSize);
 TASK *TSK_Exist(TASK *T, unsigned long Id, unsigned long Mask);
 void TSK_Kill(TASK *T);

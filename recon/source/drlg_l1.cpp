@@ -98,16 +98,21 @@ static unsigned char VR3;
  * string literals where the function is defined and initialised data at its definition, retail's .DRLG_L1_text
  * stream has DRLG_LoadL1SP's three .DUN names before the tables, and the SLD line stream leaves no gap between
  * functions large enough to hold them (docs/TOOLCHAIN.md, round 11).  The functions see these declarations. */
+#ifdef DIABLO_PORT   /* clang rejects a tentative static array of unknown bound: give these tables external linkage */
+#define DRLG_TBL extern
+#else
+#define DRLG_TBL static
+#endif
 extern unsigned char L5ConvTbl[16];
-static struct ShadowStruct SPATS[];
-static unsigned char BSTYPES[];
+DRLG_TBL struct ShadowStruct SPATS[];
+DRLG_TBL unsigned char BSTYPES[];
 #define L5BTYPES_SIZE 206   /* DRLG_L5Subs needs the count before the table is complete */
-static unsigned char L5BTYPES[];
-static unsigned char STAIRSUP[];
-static unsigned char L5STAIRSUP[];
-static unsigned char STAIRSDOWN[];
-static unsigned char LAMPS[];
-static unsigned char PWATERIN[];
+DRLG_TBL unsigned char L5BTYPES[];
+DRLG_TBL unsigned char STAIRSUP[];
+DRLG_TBL unsigned char L5STAIRSUP[];
+DRLG_TBL unsigned char STAIRSDOWN[];
+DRLG_TBL unsigned char LAMPS[];
+DRLG_TBL unsigned char PWATERIN[];
 unsigned char L5dungeon[80][80];
 
 
@@ -1971,7 +1976,7 @@ void CreateL5Dungeon(unsigned int rseed, int entry)
 /* ---------------------------------------------------------------- tables (retail: end of file) */
 unsigned char L5ConvTbl[16] = { 22, 13, 1, 13, 2, 13, 13, 13, 4, 13, 1, 13, 2, 13, 16, 13 };
 THEME_LOC themeLoc[50] = {0};
-static struct ShadowStruct SPATS[37] = {
+DRLG_TBL struct ShadowStruct SPATS[37] = {
     { 7, 13, 0, 13, 144, 0, 142 },
     { 16, 13, 0, 13, 144, 0, 142 },
     { 15, 13, 0, 13, 145, 0, 142 },
@@ -2010,7 +2015,7 @@ static struct ShadowStruct SPATS[37] = {
     { 12, 13, 11, 0, 140, 147, 0 },
     { 3, 13, 11, 12, 150, 0, 0 }
 };
-static unsigned char BSTYPES[206] = {
+DRLG_TBL unsigned char BSTYPES[206] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9,
     10, 11, 12, 13, 14, 15, 16, 17, 0, 0,
     0, 0, 0, 0, 0, 1, 2, 10, 4, 5,
@@ -2033,7 +2038,7 @@ static unsigned char BSTYPES[206] = {
     28, 1, 2, 25, 26, 22, 22, 25, 26, 0,
     0, 0, 0, 0, 0, 0
 };
-static unsigned char L5BTYPES[L5BTYPES_SIZE] = {
+DRLG_TBL unsigned char L5BTYPES[L5BTYPES_SIZE] = {
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17,
     0, 0, 0, 0, 0, 0, 0,
     25, 26, 0, 28, 0, 30, 31, 0, 0, 0, 0, 0, 0, 0, 0, 40, 41, 42, 43, 0,
@@ -2050,7 +2055,7 @@ static unsigned char L5BTYPES[L5BTYPES_SIZE] = {
     0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0
 };
-static unsigned char STAIRSUP[] = {
+DRLG_TBL unsigned char STAIRSUP[] = {
     4, 4,
 
     13, 13, 13, 13,
@@ -2063,7 +2068,7 @@ static unsigned char STAIRSUP[] = {
     0, 67, 68, 0,
     0, 0, 0, 0
 };
-static unsigned char L5STAIRSUP[] = {
+DRLG_TBL unsigned char L5STAIRSUP[] = {
     4, 4,
 
     22, 22, 22, 22,
@@ -2076,7 +2081,7 @@ static unsigned char L5STAIRSUP[] = {
     0, 67, 68, 0,
     0, 0, 0, 0
 };
-static unsigned char STAIRSDOWN[] = {
+DRLG_TBL unsigned char STAIRSDOWN[] = {
     4, 3,
 
     13, 13, 13, 13,
@@ -2087,7 +2092,7 @@ static unsigned char STAIRSDOWN[] = {
     61, 59, 60, 0,
     0, 0, 0, 0
 };
-static unsigned char LAMPS[] = {
+DRLG_TBL unsigned char LAMPS[] = {
     2, 2,
 
     13, 0,
@@ -2096,7 +2101,7 @@ static unsigned char LAMPS[] = {
     129, 0,
     130, 128
 };
-static unsigned char PWATERIN[] = {
+DRLG_TBL unsigned char PWATERIN[] = {
     6, 6,
 
     13, 13, 13, 13, 13, 13,

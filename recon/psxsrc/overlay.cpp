@@ -24,7 +24,11 @@ extern "C" {
 void *memset(void *s, int c, unsigned long n);
 void *memcpy(void *dest, const void *src, unsigned long n);
 int DrawSync(int mode);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns int) */
+int EnterCriticalSection(void);
+#else
 void EnterCriticalSection(void);
+#endif
 void ExitCriticalSection(void);
 void FlushCache(void);
 }

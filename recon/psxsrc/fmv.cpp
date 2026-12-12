@@ -11,7 +11,11 @@
  * drafts from skel/PSXSRC/FMV.CPP as shape hints. All %gp_rel names in the raw are literal retail names. */
 #include "psxsrc/textfileinfo_header.h"
 #include "psyq.h"
+#ifdef DIABLO_PORT
+#include "port_libpress.h"   /* Sony SDK header not in repo */
+#else
 #include <LIBPRESS.H>
+#endif
 
 extern "C" unsigned char GAL_Free(long Handle);
 extern "C" void DBG_Error(int code, const char *file, int line);
@@ -126,13 +130,21 @@ int ReloadGP(void);
 void SetGP(int gp);
 void DBG_Error(int code, const char *file, int line);
 void DBG_Halt(void);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns int) */
+int EnterCriticalSection(void);
+#else
 void EnterCriticalSection(void);
+#endif
 void ExitCriticalSection(void);
 int printf(const char *fmt, ...);
 int fileexists(char *name);
 int filesize(char *name);
 void SetPolyFT4(POLY_FT4 *p);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns int) */
+int ClearImage(RECT *rect, u_char r, u_char g, u_char b);
+#else
 void ClearImage(RECT *rect, u_char r, u_char g, u_char b);
+#endif
 long SpuMalloc(long size);
 void SpuFree(unsigned long addr);
 void SpuSetKey(long mode, unsigned long voice_mask);
@@ -150,11 +162,23 @@ int strcmp(const char *a, const char *b);
 char *strcpy(char *dst, const char *src);
 int sprintf(char *dst, const char *fmt, ...);
 int GetVideoMode(void);
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns void) */
+void SetDispMask(int mask);
+#else
 int SetDispMask(int mask);
+#endif
 void TICK_Update(void);
+#ifdef DIABLO_PORT   /* wasm-ld rejects a (i32)->i32 vs (i32)->void signature clash; every other TU declares void */
+void TSK_Sleep(int frames);
+#else
 int TSK_Sleep(int frames);
+#endif
 /* PAD / audio / misc engine helpers used by LoPlayFMVOverLay's main loop (other TUs). */
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+int PA_SetPauseOk(int on);
+#else
 void PA_SetPauseOk(int on);
+#endif
 }
 
 /* ---------------------------------------------------------------- small data, retail .sdata order
@@ -389,7 +413,7 @@ extern "C" void install_stream_handlers(void)
 {
     if (stream_handler_installed == 0) {
 
-        old_cdready_handler = CdReadyCallback(stream_cdready_handler);
+        old_cdready_handler = (CdlCB)CdReadyCallback(stream_cdready_handler);
         stream_handler_installed = 1;
     }
 }
@@ -1472,8 +1496,8 @@ extern "C" void LoPlayFMVOverLay(void *)
     user_start = 0;
     streampos = 0;
     STR_AllocBuffer();
-    vlc_buf = Tmalloc(0x1D4C0);
-    img_buf = Tmalloc(0x22600);
+    vlc_buf = (unsigned char *)Tmalloc(0x1D4C0);
+    img_buf = (unsigned char *)Tmalloc(0x22600);
     time_in_frames = VID_GetTick();
     init_mdec((unsigned char *)vlc_buf, (unsigned char *)vlc_tab);
     init_mdec_polys(160, 120, w, h, 0, 256, 320, 256, 128);

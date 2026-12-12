@@ -259,7 +259,11 @@ extern int TpW, TpH, TpXDest, TpYDest;   /* .sdata */
 extern CTextFileInfo *TX_DatTab[];
 extern POLY_GT4 MyGT4;               /* @0x800B9A24 */
 extern "C" { extern u_long *ThisOt; }   /* .sdata @0x8011AAB4 */
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+int LZNP_Decode(unsigned char *Src, unsigned char *Dst);   /* LZNP.CPP */
+#else
 void LZNP_Decode(unsigned char *Src, unsigned char *Dst);   /* LZNP.CPP */
+#endif
 void DEC_AddAsDecRequestor(TextDat *Dat);                  /* DECOMP.CPP @0x800A4384 */
 void GPUQ_FlushQ();                                        /* GPUQ.CPP @0x800833F0 */
 extern unsigned char FeFlag;                               /* @0x8011B374 */

@@ -17,7 +17,7 @@ extern "C" void TSK_MakeTaskInactive(struct TASK *T);
 extern "C" void TSK_MakeTaskActive(struct TASK *T);
 extern "C" void *TSK_AddTask(int List, void *Func, int StackSize, int Arg);
 extern "C" void TSK_Sleep(int Ticks);
-extern "C" unsigned char GRL_PostMessage__FUlUilUl(unsigned long Wnd, unsigned int Msg, long a2, unsigned long a3);
+extern "C" unsigned char GRL_PostMessage__FUlUilUl(unsigned long Wnd, unsigned int Msg, long a2, unsigned long a3) GCC27_NAME("_Z15GRL_PostMessagemjlm");
 extern unsigned long ghMainWnd;
 
 extern int NumOfMonsterListLevels;
@@ -67,7 +67,7 @@ struct PInf {
 extern "C" int strcmp(const char *, const char *);
 extern "C" int sprintf(char *, const char *, ...);
 extern int FePlayerNo;
-extern "C" void StartStand__FP12PlayerStructi(struct PlayerStruct *P, int Dir);
+extern "C" void StartStand__FP12PlayerStructi(struct PlayerStruct *P, int Dir) GCC27_NAME("_Z10StartStandP12PlayerStructi");
 
 struct TextDat;
 struct PanelXY;
@@ -86,11 +86,11 @@ extern struct PanelXY DefP1PanelXY, DefP2PanelXY, DefP1PanelXY2, DefP2PanelXY2;
 extern int sel_data;
 
 /* ---- BgTask externs ---- */
-extern "C" int GetFadeState__Fv(void);
-extern "C" void penta_cycle_task__FP4TASK(struct TASK *T);
-extern "C" void color_cycle__FP4TASK(struct TASK *T);
-extern "C" void DaveLTask__FP4TASK(struct TASK *T);
-extern "C" void UPDATEPROGRESS__Fi(int Amount);
+extern "C" int GetFadeState__Fv(void) GCC27_NAME("_Z12GetFadeStatev");
+extern "C" void penta_cycle_task__FP4TASK(struct TASK *T) GCC27_NAME("_Z16penta_cycle_taskP4TASK");
+extern "C" void color_cycle__FP4TASK(struct TASK *T) GCC27_NAME("_Z11color_cycleP4TASK");
+extern "C" void DaveLTask__FP4TASK(struct TASK *T) GCC27_NAME("_Z9DaveLTaskP4TASK");
+extern "C" void UPDATEPROGRESS__Fi(int Amount) GCC27_NAME("_Z14UPDATEPROGRESSi");
 extern unsigned char currlevel;
 extern unsigned char leveltype;
 extern unsigned char setlevel;
@@ -103,16 +103,24 @@ extern void *gplayer;
 static unsigned char JustLoadedPlayer = 0;   /* @0x8011AFF0; retail SYM STAT UCHAR, .sdata */
 
 extern TextDat *MissDat;
-extern "C" void music_start__Fi(int LevelType);
-extern "C" void PaletteFadeIn__Fi(int Ticks);
-extern "C" void PlaySFX__Fi(int Id);
-extern "C" void ResetFlames__Fv(void);
-extern "C" void DrawAndBlit__Fv(void);
-extern "C" void DrawLBird__Fv(void);
-extern "C" void GO_DoGameOver__Fv(void);
-extern "C" void VID_GetTick__Fv(void);
-extern "C" void FinishProgress__Fv(void);
-extern "C" void TakeDownCutScreen__Fv(void);
+extern "C" void music_start__Fi(int LevelType) GCC27_NAME("_Z11music_starti");
+#ifdef DIABLO_PORT   /* wasm signature must match the definition */
+extern "C" int PaletteFadeIn__Fi(int Ticks) GCC27_NAME("_Z13PaletteFadeIni");
+#else
+extern "C" void PaletteFadeIn__Fi(int Ticks) GCC27_NAME("_Z13PaletteFadeIni");
+#endif
+extern "C" void PlaySFX__Fi(int Id) GCC27_NAME("_Z7PlaySFXi");
+extern "C" void ResetFlames__Fv(void) GCC27_NAME("_Z11ResetFlamesv");
+extern "C" void DrawAndBlit__Fv(void) GCC27_NAME("_Z11DrawAndBlitv");
+extern "C" void DrawLBird__Fv(void) GCC27_NAME("_Z9DrawLBirdv");
+extern "C" void GO_DoGameOver__Fv(void) GCC27_NAME("_Z13GO_DoGameOverv");
+#ifdef DIABLO_PORT   /* wasm links require matching signatures */
+extern "C" int VID_GetTick__Fv(void) GCC27_NAME("_Z11VID_GetTickv");
+#else
+extern "C" void VID_GetTick__Fv(void) GCC27_NAME("_Z11VID_GetTickv");
+#endif
+extern "C" void FinishProgress__Fv(void) GCC27_NAME("_Z14FinishProgressv");
+extern "C" void TakeDownCutScreen__Fv(void) GCC27_NAME("_Z17TakeDownCutScreenv");
 
 /* Original CPlayer header layout and GetPlayer inline retain the header pool. */
 #include "psxsrc/block.h"

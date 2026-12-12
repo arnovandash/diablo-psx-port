@@ -10,7 +10,11 @@
 #include "psxsrc/gen/protos_main.h"
 
 /* plain-C BIOS calls, no mangled SYM entry (same local-declaration convention as biglump.cpp/fmv.cpp) */
+#ifdef DIABLO_PORT   /* wasm links require matching signatures (PsyQ returns int) */
+extern "C" int EnterCriticalSection(void);
+#else
 extern "C" void EnterCriticalSection(void);
+#endif
 extern "C" void FlushCache(void);
 extern "C" void ExitCriticalSection(void);
 
@@ -35,7 +39,9 @@ void Remove96(void)
 
 
 
+#ifndef DIABLO_PORT   /* patches PSX BIOS-resident machine code of initpsxcdrom: meaningless on the host */
     *(int *)((char *)initpsxcdrom + 0x1C) = 0;
+#endif
 
     EnterCriticalSection();
     FlushCache();

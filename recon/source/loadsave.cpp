@@ -161,7 +161,7 @@ int PSX_GM_SaveGame(int card_number, char *name, char *title)
     ISave(leveltype);
     ISave(setlevel);
     ISave(setlvlnum);
-    tbuff += DeltaExportData(tbuff);
+    tbuff += DeltaExportData((char *)tbuff);
 
     for (; i < 4; i++) {
         memcpy(tbuff, &portal[i], sizeof(struct PortalStruct));
@@ -528,7 +528,7 @@ int RestoreLoadedData(BOOL firstflag)
     setlevel = ILoad();
     setlvlnum = ILoad();
 
-    tbuff += DeltaImportData(tbuff);
+    tbuff += DeltaImportData((char *)tbuff);
 
     for (i = 0; i < 4; i++) {
         memcpy(&portal[i], tbuff, sizeof(struct PortalStruct));

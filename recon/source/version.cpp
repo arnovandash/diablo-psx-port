@@ -5,6 +5,9 @@
  * section (every STARTUP-resident object contributes one, merged by PSYLINK's startup_text group);
  * the three ordinary routines remain in VERSION_text. */
 #include "diabpsx_types.h"
+#ifdef DIABLO_PORT
+#define __attribute__(x)   /* STARTUP_text section: data and functions in one section is a clang error; host has no sections */
+#endif
 
 extern "C" int sprintf(char *buf, const char *fmt, ...);
 char *GetVersionString(char *VersionString2) __attribute__((section(".STARTUP_text")));

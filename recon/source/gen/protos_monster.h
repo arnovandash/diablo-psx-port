@@ -141,7 +141,11 @@ void ObjChangeMap(int x1, int y1, int x2, int y2);
 void WorldToOffset(int pnum, int x, int y);
 unsigned char GetdDead(int x, int y);
 void SetdDead(int x, int y, unsigned char v);
+#ifdef DIABLO_PORT   /* definition (PADFUNCS.CPP) returns unsigned char; wasm signatures must agree */
+unsigned char CheckArea(int x, int y, int rad, unsigned char a4, int a5);
+#else
 void CheckArea(int x, int y, int rad, unsigned char a4, int a5);
+#endif
 int AddLight(int x, int y, int r);
 void DoVision(int x, int y, int r, unsigned char a4, unsigned char a5);
 char * GetStr(int StrId);   /* @0x8007B528 LANG.CPP:171 */

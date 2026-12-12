@@ -21,6 +21,9 @@
  *    are this retail build's own ordering.
  */
 #include "diabpsx_types.h"
+#ifdef DIABLO_PORT
+#include <string.h>   /* memcpy was implicit in the PSX build */
+#endif
 #include "psxsrc/gman.h"
 extern "C" int crunch(const unsigned char *Src, unsigned char *Dest, int SrcLen, int WindowSize);
 extern "C" void decrunch(const unsigned char *Src, unsigned char *Dest, int SrcLen);

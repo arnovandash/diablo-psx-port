@@ -8,7 +8,9 @@
 #include "source/gen/protos_pfile.h"
 #include "source/diablo.h"
 
+#ifndef DIABLO_PORT   /* libc prototype comes from cstring.h / <string.h> */
 extern "C" char *strncpy(char *dst, const char *src, unsigned int n);
+#endif
 
 #define CLASS_WARRIOR 0
 #define CLASS_ROGUE 1

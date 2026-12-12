@@ -411,8 +411,8 @@ void GRL_StripDir(char *Dest, const char *Src)
 
 
 
-    char *BSlash = strrchr(Src, '\\');
-    char *FSlash = strrchr(Src, '/');
+    char *BSlash = (char *)strrchr(Src, '\\');
+    char *FSlash = (char *)strrchr(Src, '/');
 
     if (BSlash || FSlash) {
 
