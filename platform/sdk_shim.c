@@ -127,6 +127,7 @@ void PSX_IrqPoll(void)
 #endif
 }
 
+extern char begin_scene_flag;   /* PsyCross: a scene (backbuffer with draws) is open */
 extern int DrawSync(int mode);
 void PSX_PresentIfPending(void);
 static int draws_since_present;
@@ -156,6 +157,7 @@ extern void (*drawsync_callback)(void);
 extern void __real_DrawOTag(unsigned long *ot);
 void __wrap_DrawOTag(unsigned long *ot)
 {
+    PSX_PresentIfPending();   /* a finished scene is shown before the next frame's draw joins it */
     __real_DrawOTag(ot);
     draws_since_present++;
     if (drawsync_callback) drawsync_callback();
@@ -194,11 +196,27 @@ EM_JS(void, present_probe, (int draws, int dispx, int drawx), {
   if (Module._pl.length >= 120) { console.log('[probe] ' + JSON.stringify(Module._pl)); Module._pl = []; }
 });
 #endif
-void PSX_PresentIfPending(void) { if (present_pending) { present_pending = 0; PsyX_UpdateInput();   /* the PSX BIOS pad driver samples once per vblank */ PsyX_EndScene();
+/* A flip (PutDispEnv, from the vblank callback) only presents once a scene exists: PsyCross presents the backbuffer
+ * of the scene opened by DrawOTag, and the game's own order is flip, then draw the next frame. Presenting on the flip
+ * alone (nothing drawn yet) consumed the flip without showing anything, and the frame drawn right after was then
+ * merged with the next one into a single present: a skipped frame and a duplicate about every 0.4 s. */
+void PSX_PresentIfPending(void)
+{
+    static int input_polled;
+    if (!present_pending) return;
+    if (!begin_scene_flag) {
+        if (!input_polled) { input_polled = 1; PsyX_UpdateInput(); }   /* the PSX BIOS pad driver samples once per vblank */
+        return;
+    }
+    if (!input_polled) PsyX_UpdateInput();
+    input_polled = 0;
+    present_pending = 0;
+    PsyX_EndScene();
 #ifdef __EMSCRIPTEN__
     present_probe(draws_since_present, activeDispEnv.x, activeDrawEnv.x);
 #endif
-    draws_since_present = 0; } }
+    draws_since_present = 0;
+}
 extern void *__real_PutDispEnv(void *env);
 void *__wrap_PutDispEnv(void *env)
 {
