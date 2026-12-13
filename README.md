@@ -4,9 +4,15 @@ Host port of the Diablo PlayStation decompilation (Climax 1998, Japanese build S
 from [diabpsx/psx_decomp](https://github.com/diabpsx/psx_decomp). Phase 0 target: wasm32 (Emscripten, browser on macOS),
 which keeps the original 32-bit data model and doubles as the reference for the Nintendo DS port.
 
+The Sony PsyQ SDK the game was written against (LIBGPU, LIBSPU, LIBCD, LIBETC and friends) is provided by
+[PsyCross](https://github.com/OpenDriver2/PsyCross) from the OpenDriver2 project (MIT), which reimplements it on
+SDL2, OpenGL and OpenAL. We carry our changes to it as patches in `platform/psycross-patches/`, applied at configure
+time, so the submodule itself stays at its upstream commit. The planned Nintendo DS build replaces PsyCross's
+render, audio, pad and CD layers with a DS backend.
+
 ## Layout
 - `third_party/psx_decomp/` - upstream decomp (submodule, read-only), pinned at 6c4094c.
-- `third_party/PsyCross/` - PsyQ SDK reimplementation (submodule).
+- `third_party/PsyCross/` - [PsyCross](https://github.com/OpenDriver2/PsyCross), the PsyQ SDK reimplementation (submodule, MIT); our patches live in `platform/psycross-patches/`.
 - `recon/` - working copy of upstream `recon/`. The first commit imports it unmodified; our port edits are
   `git diff <import commit> -- recon`. Keep edits minimal and guard them with `#ifdef DIABLO_PORT`.
 - `port/include/` - force-included prelude and port headers.
