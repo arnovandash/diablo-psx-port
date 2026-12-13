@@ -81,7 +81,8 @@ long GetRCnt(unsigned long spec)
 /* debug: GSYS_MarkStack records stack marks here; a clobbered mark is reported with the wasm stack of the poller */
 unsigned int *port_stackmarks[16];
 int port_nstackmarks;
-void port_register_stackmark(void *stack) { if (port_nstackmarks < 16) port_stackmarks[port_nstackmarks++] = (unsigned int *)stack; }
+void port_register_stackmark(void *stack) { int i; for (i = 0; i < port_nstackmarks; i++) if (!port_stackmarks[i]) { port_stackmarks[i] = (unsigned int *)stack; return; } if (port_nstackmarks < 16) port_stackmarks[port_nstackmarks++] = (unsigned int *)stack; }
+void port_unregister_stackmark(void *stack) { int i; for (i = 0; i < port_nstackmarks; i++) if (port_stackmarks[i] == (unsigned int *)stack) port_stackmarks[i] = 0; }
 void port_check_stackmarks(const char *tag) { extern void port_check_marks_impl(const char *); port_check_marks_impl(tag); }
 static void check_stackmarks_tag(const char *tag);
 static void check_stackmarks(void) { check_stackmarks_tag("poll"); }

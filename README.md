@@ -16,3 +16,18 @@ which keeps the original 32-bit data model and doubles as the reference for the 
 - `data/` - game data extracted from the user's own disc (gitignored, never committed).
 
 Game data is copyrighted and not included. Use your own disc.
+
+## Running it locally (browser, wasm32)
+```
+platform/psycross-patches/apply.sh                      # PsyCross patches (idempotent)
+emcmake cmake -B build-web -DDIABLO_LINK_GAME=ON
+data: python3 tools/extract_disc.py <usa.bin> data/usa ; python3 tools/extract_disc.py --only LUMP.BIN LUMP.DIR <jp.bin> data/jp
+platform/vcd/stage_data.sh                              # stages the (Japanese overlay) LUMP + USA files into build-web/game/stage
+emmake make -C build-web -j10 diablo_game
+tools/serve.sh                                          # http://localhost:8080/game/index.html
+```
+Keyboard: Enter = Start, V = Circle (select/confirm, interact), Z = Triangle (back), C = Cross, X = Square,
+arrow keys = D-pad, Space = Select. Click the page once first so it has keyboard focus. New game: Enter at the title,
+V on NEW GAME, V on ONE, V on WARRIOR, Enter to accept the name, V on difficulty; about 10 s of loading, then Tristram.
+Headless driver: `KEYS="7:Enter,11:v,14:v:600,40:ArrowUp:4000" node tools/browse.mjs <url> <outdir> <shot times>`
+(key spec `seconds:Key[:holdMs]`).

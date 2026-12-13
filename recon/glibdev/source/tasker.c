@@ -789,6 +789,9 @@ static void LoTskKill(TASK *T)
 #endif
 
 	/* Dealloc the task block */
+#ifdef DIABLO_PORT
+	{ extern void port_unregister_stackmark(void *); port_unregister_stackmark(T->Stack); }
+#endif
 	GalRet=GAL_Free(T->hndTask);
 	TasksActive--;
 
