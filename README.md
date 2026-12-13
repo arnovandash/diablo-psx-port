@@ -17,8 +17,8 @@ render, audio, pad and CD layers with a DS backend.
   `git diff <import commit> -- recon`. Keep edits minimal and guard them with `#ifdef DIABLO_PORT`.
 - `port/include/` - force-included prelude and port headers.
 - `port/shim/` - replacements for Sony SDK functions PsyCross lacks, hand-assembly (.s) replacements, hardware stubs.
-- `platform/` - host main loop, virtual CD, input mapping.
-- `tools/` - data extraction and helper scripts.
+- `platform/` - host main loop, virtual CD, input mapping; `platform/nds/` holds the native Nintendo DS backend (ARM9 runtime, PsyQ shims, DS 3D GX GPU).
+- `tools/` - data extraction, build helpers, and `nds-docker.sh` (BlocksDS Docker wrapper).
 - `data/` - game data extracted from the user's own disc (gitignored, never committed).
 
 Game data is copyrighted and not included. Use your own disc.
@@ -46,3 +46,12 @@ All gameplay and display enhancements live under **Options → ENHANCEMENTS** an
 - **Auto Gold Pickup** (`OFF` / `ON`, default `OFF`) - automatically pick up gold piles on or adjacent to the player's tile (when inventory has space).
 
 Display preview presets in the browser bar include Nintendo DS native `256×192` (`?res=nds&scale=3`) with a crisp 1:1 pixel font (`?font=psx` to compare against the original PSX font).
+
+## Nintendo DS build (experimental, `nds-port`)
+```
+tools/nds-docker.sh make -C platform/nds rom -j8          # outputs build-nds/diablo_nds.nds (bare 4 MB DS Lite Main RAM)
+```
+Stage extracted disc files from `build-web/game/stage/` into `build-nds/sdroot/diablo/` and point melonDS's DLDI SD folder sync at `build-nds/sdroot/`.
+
+- **Status:** Boots through the front-end menus and enters walkable Tristram at ~60 fps in melonDS on bare 4 MB Main RAM.
+- **WIP:** Title/menu/Tristram texture cache & palette polish, bottom-screen touch UI (including L2/R2 touch buttons), and ARM7 ADPCM audio streaming.
