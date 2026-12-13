@@ -1,0 +1,20 @@
+--- a/src/audio/PsyX_SPUAL.cpp
++++ b/src/audio/PsyX_SPUAL.cpp
+@@ -935,7 +935,8 @@
+ 	voice->numFree = SPU_VOICE_BUFS;
+ 
+ 	voice->decPos = voice->attr.addr & ~0xF;
+-	voice->loopPos = voice->decPos;
++	if (voice->loopPos <= 0 || voice->loopPos >= SPU_MEMSIZE)
++		voice->loopPos = voice->decPos;
+ 	voice->prev1 = voice->prev2 = 0.0f;
+ 	voice->ended = 0;
+ 	voice->active = 1;
+@@ -1023,6 +1024,7 @@
+ 					voice->sampledirty++;
+ 
+ 				voice->attr.loop_addr = psxAttrib->loop_addr;
++				voice->loopPos = psxAttrib->loop_addr & ~0xF;
+ 			}			
+ 		}
+ 
