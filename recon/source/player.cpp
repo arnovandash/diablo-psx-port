@@ -1642,6 +1642,7 @@ unsigned char ChkPlrOffsets(int wx1, int wy1, int wx2, int wy2)
 
 #ifdef DIABLO_PORT
 extern "C" int port_enh_run_in_town;   /* platform/settings.c */
+extern "C" int port_enh_auto_gold;     /* platform/settings.c */
 #endif
 
 int PM_DoWalk(PlayerStruct *ptrplr)
@@ -2623,6 +2624,55 @@ static void CheckCheatStats(PlayerStruct *ptrplr)
         ptrplr->_pMana = 128000;
 }
 
+#ifdef DIABLO_PORT
+static void port_try_auto_gold(int pnum, PlayerStruct *ptrplr)
+{
+    int px, py, dx, dy, tx, ty, di, ii, val, i, can_fit;
+
+    if (!port_enh_auto_gold)
+        return;
+    if (ptrplr->_pmode != PM_STAND && ptrplr->_pmode != PM_WALK)
+        return;
+    if (invflag || stextflag || qtextflag || options_pad != -1)
+        return;
+    px = ptrplr->_px;
+    py = ptrplr->_py;
+    for (dy = -1; dy <= 1; dy++) {
+        for (dx = -1; dx <= 1; dx++) {
+            tx = px + dx;
+            ty = py + dy;
+            if (tx < 0 || tx >= 112 || ty < 0 || ty >= 112)
+                continue;
+            di = dung_map[tx][ty].dItem;
+            if (di <= 0)
+                continue;
+            ii = di - 1;
+            if (item[ii]._itype != 0xB /* ITYPE_GOLD */)
+                continue;
+            if (item[ii]._iAnimFlag || item[ii]._iRequest)
+                continue;
+            /* Match GoldAutoPlace() capacity check so a full inventory never spams
+             * "I can't carry anymore" or respawns the pile every frame. */
+            val = item[ii]._ivalue;
+            can_fit = 0;
+            for (i = 0; i < ptrplr->_pNumInv && !can_fit; i++) {
+                if (ptrplr->InvList[i]._itype == 0xB && ptrplr->InvList[i]._ivalue + val <= 5000)
+                    can_fit = 1;
+            }
+            for (i = 0; i < 40 && !can_fit; i++) {
+                if (ptrplr->InvGrid[i] == 0)
+                    can_fit = 1;
+            }
+            if (!can_fit)
+                continue;
+            item[ii]._iRequest = TRUE;
+            NetSendCmdGItem(TRUE, 0x28 /* CMD_REQUESTAGITEM */, pnum, pnum, ii);
+            return;
+        }
+    }
+}
+#endif
+
 void ProcessPlayers(void)
 {
     int raflag;
@@ -2718,6 +2768,7 @@ void ProcessPlayers(void)
         }
 #ifdef DIABLO_PORT
         }   /* port_pass */
+        port_try_auto_gold(pnum, ptrplr);
 #endif
     }
     sel_data = tplayer;

@@ -37,3 +37,12 @@ arrow keys = D-pad, Space = Select. Click the page once first so it has keyboard
 V on NEW GAME, V on ONE, V on WARRIOR, Enter to accept the name, V on difficulty; about 10 s of loading, then Tristram.
 Headless driver: `KEYS="7:Enter,11:v,14:v:600,40:ArrowUp:4000" node tools/browse.mjs <url> <outdir> <shot times>`
 (key spec `seconds:Key[:holdMs]`).
+
+## Enhancements
+All gameplay and display enhancements live under **Options → ENHANCEMENTS** and persist in `config/enhancements.cfg`:
+- **Run in Town** (`OFF` / `ON`, default `OFF`) - double walking speed in Tristram; dungeons remain vanilla speed.
+- **Gamma** (`0.70`–`1.50`, default `1.00`) - adjustable display gamma.
+- **Buttons** (`PSX` / `ABXY`, default `PSX`) - switch in-game button prompt icons between PlayStation and Nintendo DS `ABXY` glyphs.
+- **Auto Gold Pickup** (`OFF` / `ON`, default `OFF`) - automatically pick up gold piles on or adjacent to the player's tile (when inventory has space).
+
+Display preview presets in the browser bar include Nintendo DS native `256×192` (`?res=nds&scale=3`) with a crisp 1:1 pixel font (`?font=psx` to compare against the original PSX font).

@@ -101,6 +101,7 @@ extern "C" {
 extern int port_enh_run_in_town;
 extern int port_gamma_step;
 extern int port_btn_icons;
+extern int port_enh_auto_gold;
 int port_gamma_steps(void);
 const char *port_gamma_label(int step);
 void port_settings_changed(void);
@@ -115,6 +116,7 @@ static EnhOption enh_opts[] = {
     { "RUN IN TOWN", &port_enh_run_in_town, 2 },
     { "GAMMA", &port_gamma_step, ENH_GAMMA_STEPS },
     { "BUTTONS", &port_btn_icons, 2 },
+    { "AUTO GOLD PICKUP", &port_enh_auto_gold, 2 },
 };
 #define ENH_COUNT ((int)(sizeof(enh_opts) / sizeof(enh_opts[0])))
 static OMENUITEM EnhMenu[ENH_COUNT + 2];
