@@ -1640,6 +1640,10 @@ unsigned char ChkPlrOffsets(int wx1, int wy1, int wx2, int wy2)
     return TRUE;
 }
 
+#ifdef DIABLO_PORT
+extern "C" int port_enh_run_in_town;   /* platform/settings.c */
+#endif
+
 int PM_DoWalk(PlayerStruct *ptrplr)
 {
     int owx = ptrplr->WorldX;
@@ -2664,6 +2668,13 @@ void ProcessPlayers(void)
             }
         }
 
+#ifdef DIABLO_PORT
+        /* "Run in town" enhancement: while walking in town the whole player tick (one walk step and one animation
+         * frame, so the walk cycle keeps its phase per sub-tile step) runs twice. Dungeons and vanilla play run it once. */
+        for (int port_pass = 0; port_pass < 2; port_pass++) {
+        if (port_pass == 1 && !(currlevel == 0 && port_enh_run_in_town && ptrplr->_pmode == PM_WALK))
+            break;
+#endif
         raflag = 0;
         do {
             switch (ptrplr->_pmode) {
@@ -2705,6 +2716,9 @@ void ProcessPlayers(void)
             if (ptrplr->_pAnimFrame > ptrplr->_pAnimLen)
                 ptrplr->_pAnimFrame = 1;
         }
+#ifdef DIABLO_PORT
+        }   /* port_pass */
+#endif
     }
     sel_data = tplayer;
     myplr = tplayer;

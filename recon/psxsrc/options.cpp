@@ -66,7 +66,11 @@ OMENUITEM MainMenu[7] = { /* @0x800CC868 */
     { 7, 1274, (TXT_JUST)1, 0, 0, -1 },
 };
 
+#ifdef DIABLO_PORT
+OMENUITEM GameMenu[13] = { /* @0x800CC910, port: ENHANCEMENTS inserted before QUIT */
+#else
 OMENUITEM GameMenu[12] = { /* @0x800CC910 */
+#endif
     { 0, 256, (TXT_JUST)1, 0, 0, -2 },
     { 1, 543, (TXT_JUST)1, 0, 0, 27 },
     { 2, 174, (TXT_JUST)1, 0, 0, 28 },
@@ -78,8 +82,83 @@ OMENUITEM GameMenu[12] = { /* @0x800CC910 */
     { 8, 166, (TXT_JUST)1, 0, 0, 5 },
     { 9, 485, (TXT_JUST)1, 0, 0, 26 },
     { 10, 376, (TXT_JUST)1, 0, 0, 11 },
+#ifdef DIABLO_PORT
+    { 11, 0x7000, (TXT_JUST)1, 0, 0, 29 },   /* ENHANCEMENTS -> cmenu 0x1C */
+    { 12, 835, (TXT_JUST)1, 0, 0, 6 },
+#else
     { 11, 835, (TXT_JUST)1, 0, 0, 6 },
+#endif
 };
+
+#ifndef DIABLO_PORT
+#define OPTSTR(x) GetStr(x)
+#endif
+
+#ifdef DIABLO_PORT
+/* ---- port: ENHANCEMENTS submenu (cmenu 0x1C). Texts >= 0x7000 are served by OptStr, not the language tables.
+ * To add an option: a global + settings table entry in platform/settings.c, one row in enh_opts below. ---- */
+extern "C" {
+extern int port_enh_run_in_town;
+extern int port_gamma_step;
+int port_gamma_steps(void);
+const char *port_gamma_label(int step);
+void port_settings_changed(void);
+}
+struct EnhOption {
+    const char *name;
+    int *value;
+    int steps;   /* 2 = on/off toggle, more = stepped value */
+};
+#define ENH_GAMMA_STEPS 6
+static EnhOption enh_opts[] = {
+    { "RUN IN TOWN", &port_enh_run_in_town, 2 },
+    { "GAMMA", &port_gamma_step, ENH_GAMMA_STEPS },
+};
+#define ENH_COUNT ((int)(sizeof(enh_opts) / sizeof(enh_opts[0])))
+static OMENUITEM EnhMenu[ENH_COUNT + 2];
+extern OMENULIST MenuList[29];
+#define OPTSTR(x) OptStr(x)
+
+#define ENH_TITLE 0x7000
+#define ENH_FIRST 0x7001   /* option i has text id ENH_FIRST + i */
+
+static char *OptStr(int id)
+{
+    static char buf[8][48];
+    static int n;
+    char *b;
+    if (id < ENH_TITLE)
+        return GetStr(id);
+    b = buf[n++ & 7];
+    if (id == ENH_TITLE) {
+        strcpy(b, "ENHANCEMENTS");
+    } else {
+        EnhOption *o = &enh_opts[id - ENH_FIRST];
+        if (o->steps == 2)
+            sprintf(b, "%s: %s", o->name, *o->value ? "ON" : "OFF");
+        else
+            sprintf(b, "%s: %s", o->name, port_gamma_label(*o->value));
+    }
+    return b;
+}
+
+/* (re)builds the submenu rows: title, one row per option, BACK */
+static void EnhSetup(void)
+{
+    int i;
+    EnhMenu[0].y = 0; EnhMenu[0].Text = ENH_TITLE; EnhMenu[0].Just = (TXT_JUST)1; EnhMenu[0].len = 0; EnhMenu[0].var = 0; EnhMenu[0].Link = -2;
+    for (i = 0; i < ENH_COUNT; i++) {
+        EnhMenu[i + 1].y = i + 1; EnhMenu[i + 1].Text = ENH_FIRST + i; EnhMenu[i + 1].Just = (TXT_JUST)1;
+        EnhMenu[i + 1].len = 0; EnhMenu[i + 1].var = 0; EnhMenu[i + 1].Link = -2;
+    }
+    EnhMenu[ENH_COUNT + 1].y = ENH_COUNT + 2; EnhMenu[ENH_COUNT + 1].Text = 1274; EnhMenu[ENH_COUNT + 1].Just = (TXT_JUST)1;
+    EnhMenu[ENH_COUNT + 1].len = 0; EnhMenu[ENH_COUNT + 1].var = 0; EnhMenu[ENH_COUNT + 1].Link = 2;
+    MenuList[28].w = 230;
+    MenuList[28].h = (ENH_COUNT + 2) * 13 + 17 + 8;
+    MenuList[28].NoEntries = ENH_COUNT + 2;
+    MenuList[28].Item = EnhMenu;
+}
+#endif
 
 OMENUITEM GameSpeedMenu[4] = { /* @0x800CCA30 */
     { 0, 376, (TXT_JUST)1, 0, 0, -2 },
@@ -221,9 +300,17 @@ OMENUITEM SaveConfirmMenu[4] = { /* @0x800CD1E0 */
     { 5, 1274, (TXT_JUST)1, 0, 0, 2 },
 };
 
+#ifdef DIABLO_PORT
+OMENULIST MenuList[29] = { /* @0x800CD240, port: extended so cmenu 0x1C (ENHANCEMENTS) has a slot */
+#else
 OMENULIST MenuList[20] = { /* @0x800CD240 */
+#endif
     { 320, 162, 7, MainMenu },
+#ifdef DIABLO_PORT
+    { 240, 182, 13, GameMenu },
+#else
     { 240, 168, 12, GameMenu },
+#endif
     { 220, 92, 7, SoundMenu },
     { 160, 156, 6, LangMenu },
     { 0, 0, 3, CentreMenu },
@@ -242,7 +329,7 @@ OMENULIST MenuList[20] = { /* @0x800CD240 */
     { 256, 150, 4, MemcardSaveOptionsMenu },
     { 256, 150, 4, MemcardLoadOptionsMenu },
     { 150, 74, 4, SaveConfirmMenu },
-};
+};   /* port: entries 20..27 stay zero (cmenu 0x14..0x1B are special screens), 28 = ENHANCEMENTS (EnhSetup) */
 
 short Circle[64] = { /* @0x800CD2E0 */
     0, 25, 49, 74, 97, 120, 142, 162, 181, 197, 212, 225, 236, 244, 251, 254,
@@ -639,9 +726,9 @@ void DrawMenu(int MenuNo)
                     len = GetSpinnerWidth(i - 1);
             } else {
                 if (FeFlag != 0 && i == 0) {
-                    len = LargeFont.GetStrWidth(GetStr(iptr->Text));
+                    len = LargeFont.GetStrWidth(OPTSTR(iptr->Text));
                 } else {
-                    len = MediumFont.GetStrWidth(GetStr(iptr->Text));
+                    len = MediumFont.GetStrWidth(OPTSTR(iptr->Text));
                 }
             }
             cy = (my + iptr->y * Spacing + yoff) - 2;
@@ -703,26 +790,26 @@ void DrawMenu(int MenuNo)
                         ORect.x -= 0x40;
                         ORect.w += 0x80;
                     }
-                    LargeFont.Print(0, iptr->y * Spacing + yoff + 0x22, GetStr(iptr->Text), iptr->Just, &ORect, BLUER, BLUEG, BLUEB);
+                    LargeFont.Print(0, iptr->y * Spacing + yoff + 0x22, OPTSTR(iptr->Text), iptr->Just, &ORect, BLUER, BLUEG, BLUEB);
                     if (iptr->Text == 0x3B6) {
                         ORect.x += 0x40;
                         ORect.w -= 0x80;
                     }
                     ORect.y += 0x20;
                 } else if (cmenu + 1 == 3) {
-                    MediumFont.Print(0, iptr->y * Spacing + yoff + 0x20, GetStr(iptr->Text), iptr->Just, &ORect, r, g, b);
+                    MediumFont.Print(0, iptr->y * Spacing + yoff + 0x20, OPTSTR(iptr->Text), iptr->Just, &ORect, r, g, b);
                     if (i == 5)
                         PrintMono(iptr->y * Spacing + yoff + 0x20);
                 } else {
-                    MediumFont.Print(8, iptr->y * Spacing + yoff, GetStr(iptr->Text), iptr->Just, &ORect, r, g, b);
+                    MediumFont.Print(8, iptr->y * Spacing + yoff, OPTSTR(iptr->Text), iptr->Just, &ORect, r, g, b);
                 }
             } else {
                 if (i != 0 && cmenu + 1 == 3) {
-                    MediumFont.Print(8, iptr->y * Spacing + yoff, GetStr(iptr->Text), iptr->Just, &ORect, r, g, b);
+                    MediumFont.Print(8, iptr->y * Spacing + yoff, OPTSTR(iptr->Text), iptr->Just, &ORect, r, g, b);
                     if (i == 5)
                         PrintMono(iptr->y * Spacing + yoff);
                 } else {
-                    MediumFont.Print(0, iptr->y * Spacing + yoff, GetStr(iptr->Text), iptr->Just, &ORect, r, g, b);
+                    MediumFont.Print(0, iptr->y * Spacing + yoff, OPTSTR(iptr->Text), iptr->Just, &ORect, r, g, b);
                 }
             }
         }
@@ -1513,6 +1600,52 @@ static void GameSpeedPad(void)
     }
 }
 
+#ifdef DIABLO_PORT
+/* ENHANCEMENTS submenu input: up/down move, left/right step a value, circle/cross toggle or step, triangle goes back. */
+static void EnhPad(void)
+{
+    int cp, i, changed = 0;
+
+    EnhSetup();
+    cp = PAD_GetPad(options_pad, 0)->GetDown() & 0xFFFF;
+    if (cp & 2) {
+        PlaySFX(0x32);
+        cs = cs + 1;
+        if (cs >= ENH_COUNT + 2) cs = 1;
+    }
+    if (cp & 1) {
+        PlaySFX(0x32);
+        cs = cs - 1;
+        if (cs < 1) cs = ENH_COUNT + 1;
+    }
+    if (cs >= 1 && cs <= ENH_COUNT) {
+        EnhOption *o = &enh_opts[cs - 1];
+        int v = *o->value;
+        if (cp & 8) v = (v + 1) % o->steps;                  /* right */
+        if (cp & 4) v = (v + o->steps - 1) % o->steps;       /* left */
+        if (cp & 0x50) v = (v + 1) % o->steps;               /* circle / cross */
+        if (v != *o->value) {
+            *o->value = v;
+            changed = 1;
+            PlaySFX(0x33);
+        }
+    } else if (cs == ENH_COUNT + 1 && (cp & 0x50)) {
+        PlaySFX(0x33);
+        cmenu = 1;
+        cs = 11;
+        return;
+    }
+    if (changed)
+        port_settings_changed();
+    if (cp & 0x100) {
+        PlaySFX(0x33);
+        cmenu = 1;
+        cs = 11;
+    }
+    (void)i;
+}
+#endif
+
 void DrawOptions(TASK *T)
 {
     CPad *P;
@@ -1661,6 +1794,12 @@ void DrawOptions(TASK *T)
             GameSpeedPad();
             DrawMenu(cmenu);
             break;
+#ifdef DIABLO_PORT
+        case 0x1C:
+            EnhPad();
+            if (cmenu == 0x1C) DrawMenu(cmenu);
+            break;
+#endif
         }
         if (Qfromoptions != 0 && cs == 4)
             debounce = 1;

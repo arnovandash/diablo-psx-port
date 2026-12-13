@@ -10,6 +10,7 @@ add_executable(diablo_game
   sdk_shim.c
   hostfs.c
   memcard_host.c
+  settings.c
   dbg.c)
 target_include_directories(diablo_game PRIVATE ${CMAKE_SOURCE_DIR}/port/shim vcd)
 target_link_libraries(diablo_game PRIVATE diablo_game_cpp diablo_game_c psycross)

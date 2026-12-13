@@ -8,6 +8,7 @@
 
 extern void GLIB_Main(void);   /* recon/glibdev/source/gmain.c (the PSX `main`) */
 extern int CdInit(void);
+extern void port_settings_load(void);   /* platform/settings.c */
 extern void PsyX_SPUAL_SetTrace(unsigned int voice_mask);
 extern unsigned char port_work_ram[];
 extern const unsigned long port_work_ram_size;
@@ -25,6 +26,7 @@ int main(int argc, char **argv)
      * VSync(0) twice before its own SetVideoMode(0) (VID_OpenModule). */
     SetVideoMode(MODE_NTSC);
     PsyX_SPUAL_SetTrace(0x3);   /* log key on/off, underruns and ends of the stream voices 0 and 1 */
+    port_settings_load();   /* enhancements and gamma (needs the GL context for the gamma uniform to apply: stored, applied on first present) */
     CdInit();
     GLIB_Main();
     return 0;
