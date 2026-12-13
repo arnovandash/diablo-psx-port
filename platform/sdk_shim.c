@@ -131,6 +131,9 @@ extern char begin_scene_flag;   /* PsyCross: a scene (backbuffer with draws) is 
 extern int DrawSync(int mode);
 void PSX_PresentIfPending(void);
 static int draws_since_present;
+#ifdef __EMSCRIPTEN__
+void post_draw_probe(void);
+#endif
 extern int VSync(int mode);
 void PSX_SpinPoll(int site)
 {
@@ -159,6 +162,9 @@ void __wrap_DrawOTag(unsigned long *ot)
 {
     PSX_PresentIfPending();   /* a finished scene is shown before the next frame's draw joins it */
     __real_DrawOTag(ot);
+#ifdef __EMSCRIPTEN__
+    post_draw_probe();
+#endif
     draws_since_present++;
     if (drawsync_callback) drawsync_callback();
 }
@@ -184,7 +190,33 @@ extern void PsyX_UpdateInput(void);
 /* Debug probe (Module.presentProbe = 1): mean brightness of the left title flame region of every presented frame, with the
  * number of DrawOTag calls since the previous present. Read in the same task as the GL draw, before compositing. */
 extern struct { short x, y, w, h; } activeDispEnv, activeDrawEnv;
+EM_JS(void, post_draw_probe, (void), {
+  /* Module.blackProbe: brightness of the canvas right after a DrawOTag (before the present), kept for the black frame report */
+  if (!Module.blackProbe) return;
+  var cv = Module.canvas || document.getElementById('canvas');
+  if (!Module._pp2) { Module._pp2 = document.createElement('canvas'); Module._pp2.width = 40; Module._pp2.height = 30; }
+  var x = Module._pp2.getContext('2d', { willReadFrequently: true });
+  x.drawImage(cv, 0, 0, 40, 30);
+  var d = x.getImageData(0, 0, 40, 30).data, t = 0;
+  for (var i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2];
+  Module._postv = Math.round(t / 1200 / 3 * 10) / 10;
+});
 EM_JS(void, present_probe, (int draws, int dispx, int drawx), {
+  if (Module.blackProbe) {
+    /* black frame detector for gameplay (Module.blackProbe = 1): mean brightness of the whole canvas at every present;
+     * a frame under 10 percent of the running average while the picture is normally lit counts as black. */
+    var cv = Module.canvas || document.getElementById('canvas');
+    if (!Module._bp) { Module._bp = document.createElement('canvas'); Module._bp.width = 40; Module._bp.height = 30; Module.presents = 0; Module.blackFrames = 0; Module._bavg = 0; }
+    var bx = Module._bp.getContext('2d', { willReadFrequently: true });
+    bx.drawImage(cv, 0, 0, Module._bp.width, Module._bp.height);
+    var bd = bx.getImageData(0, 0, 40, 30).data, bt = 0;
+    for (var j = 0; j < bd.length; j += 4) bt += bd[j] + bd[j + 1] + bd[j + 2];
+    var bv = bt / (bd.length / 4) / 3;
+    Module.presents++;
+    if (Module._bavg > 12 && bv < Module._bavg * 0.1) { Module.blackFrames++; console.log('[black] frame ' + Module.presents + ' brightness ' + bv.toFixed(1) + ' (avg ' + Math.round(Module._bavg) + ') draws ' + draws + ' dispx ' + dispx + ' drawx ' + drawx + ' post-draw ' + Module._postv); }
+    else Module._bavg = Module._bavg ? Module._bavg * 0.9 + bv * 0.1 : bv;
+    if (Module.presents % 600 == 0) console.log('[blackprobe] presents ' + Module.presents + ' black ' + Module.blackFrames + ' avg ' + Math.round(Module._bavg));
+  }
   if (!Module.presentProbe) return;
   var c = Module.canvas || document.getElementById('canvas');
   if (!Module._pp) { Module._pp = document.createElement('canvas'); Module._pp.width = 130; Module._pp.height = 170; Module._ppn = 0; Module._ppt = performance.now(); }

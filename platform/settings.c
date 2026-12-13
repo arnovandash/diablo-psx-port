@@ -34,6 +34,12 @@ void port_apply_settings(void)
     PsyX_SetGamma(port_gamma_values[port_gamma_step]);
 }
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+/* Debug: ?gamma=<step> in the page URL overrides the stored gamma step for this run (not saved). -1 = not given. */
+EM_JS(int, port_url_gamma, (void), { var m = /[?&]gamma=(\d+)/.exec(location.search); return m ? parseInt(m[1], 10) : -1; });
+#endif
+
 void port_settings_load(void)
 {
     unsigned char *data;
@@ -56,6 +62,9 @@ void port_settings_load(void)
         }
         free(text);
     }
+#ifdef __EMSCRIPTEN__
+    if (port_url_gamma() >= 0) port_gamma_step = port_url_gamma();
+#endif
     port_apply_settings();
     printf("[settings] run_in_town=%d gamma_step=%d\n", port_enh_run_in_town, port_gamma_step);
 }
