@@ -90,13 +90,18 @@ static void nds_font_ensure_uploaded(void)
         return;
     s_uploaded = 1;
 
-    /* CLUT: 0 = transparent, 1 = opaque dark outline, 2 = bright face, 3 = lower bevel */
+    /* CLUT: 0 = transparent, 1 = opaque dark outline, 2 = bright face, 3 = lower bevel,
+     * 4..11 = ABXY button badge shades (A red, B yellow, X blue, Y green) */
     uint16_t clut[16];
     memset(clut, 0, sizeof(clut));
     clut[0] = 0x0000;
     clut[1] = 0x0421;
     clut[2] = 0x7FFF;
     clut[3] = 0x5AD6;
+    clut[4] = 0x1092;  clut[5] = 0x211C;  /* A: red */
+    clut[6] = 0x0E14;  clut[7] = 0x1B1E;  /* B: yellow/gold */
+    clut[8] = 0x5144;  clut[9] = 0x7A48;  /* X: blue */
+    clut[10] = 0x1A04; clut[11] = 0x2B48; /* Y: green */
 
     RECT16 cr = { 448, 252, 16, 1 };
     LoadImage(&cr, (u_long *)clut);
@@ -156,6 +161,50 @@ static void nds_font_ensure_uploaded(void)
         RECT16 tr = { (short)strip_x[s], 240, (short)hw_w, 12 };
         LoadImage(&tr, (u_long *)buf);
     }
+
+    /* Four 12x12 4bpp ABXY button badges at (608, 240), tpage (576, 0), u = 128 + idx * 12 */
+    static const uint8_t k_btn3x5[4][5] = {
+        { 0x2, 0x5, 0x7, 0x5, 0x5 }, /* A */
+        { 0x6, 0x5, 0x6, 0x5, 0x6 }, /* B */
+        { 0x5, 0x5, 0x2, 0x5, 0x5 }, /* X */
+        { 0x5, 0x5, 0x2, 0x2, 0x2 }, /* Y */
+    };
+    uint16_t bbuf[4 * 3 * 12];
+    memset(bbuf, 0, sizeof(bbuf));
+    for (int bi = 0; bi < 4; bi++) {
+        uint8_t dark = (uint8_t)(4 + bi * 2);
+        uint8_t lit  = (uint8_t)(5 + bi * 2);
+        for (int y = 0; y < 12; y++) {
+            uint8_t row[12];
+            memset(row, 0, sizeof(row));
+            for (int x = 0; x < 12; x++) {
+                int dx = x * 2 - 11; /* 2*dist from center (5.5, 5.0) */
+                int dy = y * 2 - 10;
+                int d2 = dx * dx + dy * dy;
+                if (d2 <= 85) { /* clean 10x10 round badge with no 1px nubs */
+                    if (d2 >= 52)
+                        row[x] = 1; /* 1px dark outline */
+                    else if (dy >= 3 || dx >= 4)
+                        row[x] = dark; /* bottom-right shading */
+                    else
+                        row[x] = lit;
+                }
+            }
+            if (y >= 3 && y < 8) {
+                uint8_t bits = k_btn3x5[bi][y - 3];
+                for (int c = 0; c < 3; c++) {
+                    if (bits & (4 >> c))
+                        row[4 + c] = 2; /* bright white letter */
+                }
+            }
+            int off = y * (4 * 3) + bi * 3;
+            bbuf[off + 0] = (uint16_t)(row[0] | (row[1] << 4) | (row[2] << 8) | (row[3] << 12));
+            bbuf[off + 1] = (uint16_t)(row[4] | (row[5] << 4) | (row[6] << 8) | (row[7] << 12));
+            bbuf[off + 2] = (uint16_t)(row[8] | (row[9] << 4) | (row[10] << 8) | (row[11] << 12));
+        }
+    }
+    RECT16 br = { 608, 240, 12, 12 };
+    LoadImage(&br, (u_long *)bbuf);
     DrawSync(0);
 }
 
@@ -186,7 +235,6 @@ int nds_font_char_width(unsigned char c)
     case ')':
     case '[':
     case ']':
-    case '/':
     case '-':
         return 6;
     case 'M':
@@ -232,5 +280,36 @@ void nds_font_fill_ft4(POLY_FT4 *ft4, int Cx, int Cy, unsigned char c, unsigned 
     ft4->clut = getClut(448, 252);
     setUVWH(ft4, (u_char)u, 240, 8, 12);
     /* 10x15 PS1 units = exact 8x12 DS pixels at 0.8x (256x192 / 320x240) */
-    setXYWH(ft4, (short)(Cx - 1), (short)(Cy - 9), 10, 15);
+    setXYWH(ft4, (short)(Cx - 1), (short)(Cy - 10), 10, 15);
+}
+
+int nds_btn_handles(unsigned char c)
+{
+    return (c == 0x5F || c == 0x24 || c == 0x3E || c == 0x3C) ? 1 : 0;
+}
+
+int nds_btn_width(unsigned char c)
+{
+    (void)c;
+    return 13;
+}
+
+void nds_btn_fill_ft4(POLY_FT4 *ft4, int Cx, int Cy, unsigned char c)
+{
+    nds_font_ensure_uploaded();
+    int idx = 0; /* 0x5F = Circle -> A */
+    if (c == 0x24) idx = 1;      /* Cross -> B */
+    else if (c == 0x3E) idx = 2; /* Triangle -> X */
+    else if (c == 0x3C) idx = 3; /* Square -> Y */
+
+    setPolyFT4(ft4);
+    setSemiTrans(ft4, 0);
+    setShadeTex(ft4, 0);
+    ft4->r0 = 0x80;
+    ft4->g0 = 0x80;
+    ft4->b0 = 0x80;
+    ft4->tpage = getTPage(0, 0, 576, 0);
+    ft4->clut = getClut(448, 252);
+    setUVWH(ft4, (u_char)(128 + idx * 12), 240, 12, 12);
+    setXYWH(ft4, (short)Cx, (short)(Cy - 12), 15, 15);
 }

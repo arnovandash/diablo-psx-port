@@ -4,6 +4,9 @@
  * Header inlines (Dialog ctor/dtor, CBlocks::GetOverlayOtBase, CPad::CheckActive) are emitted out of
  * line in this object (-fno-inline). */
 #include "psxsrc/fe.h"
+#ifdef DIABLO_PORT
+extern "C" int port_nds_font;
+#endif
 
 extern "C" unsigned char GAL_Free(long Handle);
 
@@ -203,6 +206,9 @@ void FeDrawBuffer(void)
                 ARect.h = 13;
                 ARect.x = FeBackX + X - 8;
                 ARect.y = FeBackY + Y;
+#ifdef DIABLO_PORT
+                if (port_nds_font) { ARect.y -= 1; ARect.h += 2; }
+#endif
                 Text[0] = FeBuffer[Loop].Str;
                 FeBuffer[Loop].Font->Print(0, 8, Text, Just, &ARect, GOLDR, GOLDG, GOLDB);
                 Ft4 = PanelGfx->PrintFt4(0x142, FeBackX + X - 6, FeBackY + Y + 7, 0, 0xFD, 0);
@@ -220,6 +226,9 @@ void FeDrawBuffer(void)
                 ARect.h = 13;
                 ARect.x = FeBackX + X - 8;
                 ARect.y = FeBackY + Y;
+#ifdef DIABLO_PORT
+                if (port_nds_font) { ARect.y -= 1; ARect.h += 2; }
+#endif
                 Text[0] = FeBuffer[Loop].Str;
                 FeBuffer[Loop].Font->Print(0, 8, Text, Just, &ARect, WHITER, WHITEG, WHITEB);
             }
@@ -239,7 +248,11 @@ void FeDrawBuffer(void)
     }
     if (FeCurMenu != &FeMainMenu) {
         if (FeCurMenu == &FeNewP1NameMenu || FeCurMenu == &FeNewP2NameMenu)
+#ifdef DIABLO_PORT
+            MediumFont.Print(0, port_nds_font ? 0xD0 : 0xD4, GetStr(0x2B2), JustCentre, NULL, WHITER, WHITEG, WHITEB);
+#else
             MediumFont.Print(0, 0xD4, GetStr(0x2B2), JustCentre, NULL, WHITER, WHITEG, WHITEB);
+#endif
         PrintSelectBack(0x4E6);
     } else {
         PrintSelectBack(0x4E5);

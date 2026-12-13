@@ -12,6 +12,7 @@ extern void PsyX_SetGamma(float gamma);   /* PsyCross patch 0008: final present 
 
 int port_enh_run_in_town = 0;   /* 1 = walk faster in town only (vanilla: 0) */
 int port_gamma_step = 2;        /* index into port_gamma_values; 2 = 1.0 = the original output */
+int port_btn_icons = 0;         /* 0 = PSX button icons, 1 = ABXY (NDS) button icons */
 
 static const float port_gamma_values[] = { 0.70f, 0.85f, 1.00f, 1.15f, 1.30f, 1.50f };
 #define GAMMA_STEPS 6
@@ -25,20 +26,26 @@ const char *port_gamma_label(int step)
 static struct { const char *key; int *var; int lo, hi; } port_settings_table[] = {
     { "run_in_town", &port_enh_run_in_town, 0, 1 },
     { "gamma", &port_gamma_step, 0, GAMMA_STEPS - 1 },
+    { "buttons", &port_btn_icons, 0, 1 },
 };
 #define NSET ((int)(sizeof port_settings_table / sizeof port_settings_table[0]))
-
-void port_apply_settings(void)
-{
-    if (port_gamma_step < 0 || port_gamma_step >= GAMMA_STEPS) port_gamma_step = 2;
-    PsyX_SetGamma(port_gamma_values[port_gamma_step]);
-}
 
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 /* Debug: ?gamma=<step> in the page URL overrides the stored gamma step for this run (not saved). -1 = not given. */
-EM_JS(int, port_url_gamma, (void), { var m = /[?&]gamma=(\d+)/.exec(location.search); return m ? parseInt(m[1], 10) : -1; });
+EM_JS(int, port_url_gamma, (void), { var m = /[?&]gamma=([0-9]+)/.exec(location.search); return m ? parseInt(m[1], 10) : -1; });
 #endif
+
+void port_apply_settings(void)
+{
+    if (port_gamma_step < 0 || port_gamma_step >= GAMMA_STEPS) port_gamma_step = 2;
+#ifdef __EMSCRIPTEN__
+    PsyX_SetGamma(1.0f);
+    EM_ASM({ if (window.__diabloSetGamma) window.__diabloSetGamma($0); }, (double)port_gamma_values[port_gamma_step]);
+#else
+    PsyX_SetGamma(port_gamma_values[port_gamma_step]);
+#endif
+}
 
 void port_settings_load(void)
 {

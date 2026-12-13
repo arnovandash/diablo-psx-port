@@ -16,6 +16,17 @@ div#log{white-space:pre-wrap;max-height:25vh;overflow:auto;padding:4px}</style><
   <a href="?res=nds&amp;scale=3&amp;font=psx">NDS (PSX font)</a>
 </div>
 <canvas id="canvas" width="640" height="480" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true">
+  <defs>
+    <filter id="diablo-gamma" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncR id="gf-r" type="gamma" amplitude="1" exponent="1" offset="0"/>
+        <feFuncG id="gf-g" type="gamma" amplitude="1" exponent="1" offset="0"/>
+        <feFuncB id="gf-b" type="gamma" amplitude="1" exponent="1" offset="0"/>
+      </feComponentTransfer>
+    </filter>
+  </defs>
+</svg>
 <div id="log"></div>
 <script>
 (function(){
@@ -52,6 +63,21 @@ div#log{white-space:pre-wrap;max-height:25vh;overflow:auto;padding:4px}</style><
     }
   };
   window.__diabloApplyScale();
+  window.__diabloSetGamma = function(g) {
+    var c = document.getElementById('canvas');
+    if (!c) return;
+    if (!g || Math.abs(g - 1.0) < 0.01) {
+      c.style.filter = '';
+      return;
+    }
+    var exp = (1.0 / g).toFixed(4);
+    var ids = ['gf-r', 'gf-g', 'gf-b'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el) el.setAttribute('exponent', exp);
+    }
+    c.style.filter = 'url(#diablo-gamma)';
+  };
 })();
 var Module = {
   canvas: document.getElementById('canvas'),
