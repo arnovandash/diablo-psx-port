@@ -154,7 +154,11 @@ BOOL CdIO::LoReadFileAtAddr(const char *Name, unsigned char *Dest, int Len)
 
 
 
+#ifdef DIABLO_PORT   /* JP executable on the USA disc: prefer the JP LUMP over the USA language archive (STREAM1) when a file is in both: their text files differ */
+    if (CDWAIT && !IsGameLoading() && !BL_FileExists((char *)Name, 1) && BL_FileExists((char *)Name, 0)) {
+#else
     if (CDWAIT && !IsGameLoading() && BL_FileExists((char *)Name, 0)) {
+#endif
 
         if (BL_AsyncLoadFileAtAddr((char *)Name, Dest, 0)) {
 

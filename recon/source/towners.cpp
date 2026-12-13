@@ -484,6 +484,19 @@ void TownerTalk(int first, int t)
     InitQTextMsg(first);
 }
 
+#ifdef DIABLO_PORT   /* debug: talk to the towner of a type as if the player stood next to it (platform/dbg.c command channel) */
+void TalkToTowner(int p, int t);
+void port_dbg_talk(int type)
+{
+    int t = GetActiveTowner(type), sx = plr[myplr]._px, sy = plr[myplr]._py;
+    plr[myplr]._px = towner[t]._tx;
+    plr[myplr]._py = towner[t]._ty;
+    TalkToTowner(myplr, t);
+    plr[myplr]._px = sx;
+    plr[myplr]._py = sy;
+}
+#endif
+
 void TalkToTowner(int p, int t)
 {
     int i, dx, dy;

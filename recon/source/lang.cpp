@@ -116,7 +116,11 @@ void LANG_SetDb(enum LANG_DB_NO NewLangDbNo)
 
 
             CDWAIT = 1;
+#ifdef DIABLO_PORT   /* JP executable: its string ids match the text files of the JP LUMP, not the language archive STREAM1 of the USA disc (menus showed wrong strings, e.g. TALK TO OGDEN at Cain) */
+            hndText = BL_LoadFileAsync(FileNameBuffer, 1);
+#else
             hndText = BL_LoadFileAsync(FileNameBuffer, 0);
+#endif
             if (hndText == -1) DBG_Error(0, "source/LANG.cpp", 138);
             BL_WaitForAsyncFinish();
             CDWAIT = 0;

@@ -768,6 +768,7 @@ static BOOL CheckTrigLevel(int level)
 /* @0x80076AC8 */
 #ifdef DIABLO_PORT
 extern "C" int port_dbg_poll(void);   /* platform/dbg.c: debug commands from the browser console */
+void port_dbg_talk(int type);   /* towners.cpp */
 #endif
 void CheckTriggers(int pnum)
 {
@@ -777,6 +778,7 @@ void CheckTriggers(int pnum)
         int cmd = port_dbg_poll();
         if (cmd == 1) { FadeGameOut(); StartNewLvl(myplr, WM_DIABNEXTLVL, currlevel + 1); return; }
         if (cmd == 2) { FadeGameOut(); StartNewLvl(myplr, WM_DIABPREVLVL, currlevel - 1); return; }
+        if (cmd >= 100 && cmd < 120 && currlevel == 0) { port_dbg_talk(cmd - 100); return; }
     }
 #endif
 

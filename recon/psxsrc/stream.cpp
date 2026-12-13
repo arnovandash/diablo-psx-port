@@ -126,6 +126,9 @@ struct TSFX;
 extern "C" {
 int sprintf(char *buf, const char *fmt, ...);
 int printf(const char *fmt, ...);
+#ifdef DIABLO_PORT
+int vprintf(const char *fmt, __builtin_va_list ap);
+#endif
 char *strcpy(char *dst, const char *src);
 int strcmp(const char *a, const char *b);
 void TSK_Sleep(int Frames);
@@ -252,24 +255,14 @@ void InitCDWaitIcon(void)
 #line 208
 void STR_Debug(SFXHDR *sfh, char *e, ...)
 {
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ifdef DIABLO_PORT   /* retail compiled the stream debug prints out; the port logs them (stream events per channel) */
+    __builtin_va_list ap;
+    printf("[str] %s (voice %d, type %d): ", sfh->name, sfh->voice, sfh->type);
+    __builtin_va_start(ap, e);
+    vprintf(e, ap);
+    __builtin_va_end(ap);
+    printf("\n");
+#endif
 }
 
 /* @0x80098B0C STREAM.CPP:424 */

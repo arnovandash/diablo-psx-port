@@ -7,6 +7,7 @@
 
 extern void GLIB_Main(void);   /* recon/glibdev/source/gmain.c (the PSX `main`) */
 extern int CdInit(void);
+extern void PsyX_SPUAL_SetTrace(unsigned int voice_mask);
 extern unsigned char port_work_ram[];
 extern const unsigned long port_work_ram_size;
 
@@ -21,6 +22,7 @@ int main(int argc, char **argv)
     /* On Emscripten the vblank counter only runs once SetVideoMode installs the timer loop, and the game calls
      * VSync(0) twice before its own SetVideoMode(0) (VID_OpenModule). */
     SetVideoMode(MODE_NTSC);
+    PsyX_SPUAL_SetTrace(0x3);   /* log key on/off, underruns and ends of the stream voices 0 and 1 */
     CdInit();
     GLIB_Main();
     return 0;

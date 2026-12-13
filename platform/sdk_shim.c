@@ -161,9 +161,11 @@ void __wrap_DrawOTag(unsigned long *ot)
 
 /* wasm-ld --wrap=VSync: every VSync is an interrupt point. */
 extern int __real_VSync(int mode);
+extern void PsyX_SPUAL_Update(void);
 int __wrap_VSync(int mode)
 {
     PSX_IrqPoll();
+    PsyX_SPUAL_Update();   /* feed the playing SPU voices from SPU RAM (the vblank timer does it too) */
     PSX_PresentIfPending();
     return __real_VSync(mode);
 }
@@ -305,7 +307,7 @@ void StopTAP(void) { }
 /* PadInit (libetc) is a PsyCross stub; libpad does the work via InitTAP above. */
 
 /* ---------------------------------------------------------------------------------------- SPU */
-unsigned long SpuWrite0(unsigned long size) { STUB(); return size; }
+/* SpuWrite0 and the SPU allocator are real now (PsyCross patch 0007) */
 
 /* ---------------------------------------------------------------------------------------- PsyCross internals */
 void PsyX_CDStream_Stop(void) { }
