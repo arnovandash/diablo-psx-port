@@ -63,6 +63,12 @@ extern "C" unsigned char GAL_Unlock(long Handle);
 void MyRoutine(CBlocks &B, int x, int y);
 
 extern "C" void *SetSp(void *newsp);
+#ifdef DIABLO_PORT   /* the PSX D-cache scratchpad (0x1F800000) is a host buffer (port/shim/hw_stub.c) */
+extern "C" unsigned char psx_scratchpad[1024];
+#define PSX_SCRATCH ((void *)psx_scratchpad)
+#else
+#define PSX_SCRATCH ((void *)0x1F800000)
+#endif
 
 TextDat *GM_UseTexData(int Id);
 void GM_FinishedUsing(TextDat *Fin);
@@ -508,11 +514,15 @@ void CBlocks::MakeGt4(POLY_GT4 *GT4, FRAME_HDR *Fr)
 #line 800
 void MyRoutine(CBlocks &B, int x, int y)
 {
+#ifdef DIABLO_PORT   /* no stack switching on wasm; the scratchpad stack was only a speed trick */
+    B.PrintMap(x, y);
+#else
     OldSp = (int)SetSp((void *)0x1F8003F0);
 
     B.PrintMap(x, y);
 
     SetSp((void *)OldSp);
+#endif
 }
 
 /* @0x8008E0E4 BLOCK.CPP:810 */
@@ -979,7 +989,7 @@ void CBlocks::IterateVisibleMap(int x, int y, int (*Func)(CacheInfo *, map_info 
     } else
         xx = 0;
 
-    List = (CachedInfoList *)0x1F800000;
+    List = (CachedInfoList *)PSX_SCRATCH;
     while (1) {
         if (!(x < CRight))
             break;
@@ -1078,7 +1088,7 @@ void CBlocks::PrintMonsters(int x, int y)
     int Cx;
     int Cy;
     TextDat *GolemGraphics;
-    CachedInfoList *InfoList = (CachedInfoList *)0x1F800000;
+    CachedInfoList *InfoList = (CachedInfoList *)PSX_SCRATCH;
 
     IterateVisibleMap(x, y, AddMonst, 1);
     Total = InfoList->NumOfItems;
@@ -1341,7 +1351,7 @@ void CBlocks::PrintTowners(int x, int y)
     int Wy;
     int Cx;
     int Cy;
-    CachedInfoList *InfoList = (CachedInfoList *)0x1F800000;
+    CachedInfoList *InfoList = (CachedInfoList *)PSX_SCRATCH;
 
     YVel -= 0x8000;
     YPos += YVel;
@@ -1445,7 +1455,7 @@ void CBlocks::PrintObjects(int x, int y)
     int Wy;
     int Cx;
     int Cy;
-    CachedInfoList *InfoList = (CachedInfoList *)0x1F800000;
+    CachedInfoList *InfoList = (CachedInfoList *)PSX_SCRATCH;
 
     IterateVisibleMap(x, y, AddObject, 0);
     Total = InfoList->NumOfItems;
@@ -1569,7 +1579,7 @@ void CBlocks::PrintDead(int x, int y)
     CachedInfoList *InfoList;
 
     IterateVisibleMap(x, y, AddDead, 0);
-    InfoList = (CachedInfoList *)0x1F800000;
+    InfoList = (CachedInfoList *)PSX_SCRATCH;
     Total = InfoList->NumOfItems;
     Wx = WorldToScrX(x - 7, y - 11);
     Wy = WorldToScrY(x - 7, y - 11);
@@ -1656,7 +1666,7 @@ void CBlocks::PrintItems(int x, int y)
     int Wy;
     int Cx;
     int Cy;
-    CachedInfoList *InfoList = (CachedInfoList *)0x1F800000;
+    CachedInfoList *InfoList = (CachedInfoList *)PSX_SCRATCH;
 
     IterateVisibleMap(x, y, AddItem, 0);
     Total = InfoList->NumOfItems;
@@ -1809,7 +1819,7 @@ void CBlocks::PrintMissiles(int x, int y)
     int Total;
 
     IterateVisibleMap(x, y, AddMissile, 0);
-    InfoList = (CachedInfoList *)0x1F800000;
+    InfoList = (CachedInfoList *)PSX_SCRATCH;
     Total = InfoList->NumOfItems;
     Wx = WorldToScrX(x - 7, y - 11);
     Wy = WorldToScrY(x - 7, y - 11);

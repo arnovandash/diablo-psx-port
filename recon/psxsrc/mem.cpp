@@ -98,6 +98,9 @@ void MEM_SetupMem(void)
     SetupWorkRam();
 }
 
+#ifdef DIABLO_PORT
+extern "C" unsigned char psx_scratchpad[1024];
+#endif
 /* MEM.CPP:123 */
 #line 122
 static void SetupWorkRam(void)
@@ -107,7 +110,11 @@ static void SetupWorkRam(void)
     PsxMem.Size = OPT_FreeMemSize;
     PsxMem.Type = 1;
 
+    #ifdef DIABLO_PORT
+    PsxFastMem.Mem = (void *)psx_scratchpad;
+#else
     PsxFastMem.Mem = (void *)0x1F800000;
+#endif
     PsxFastMem.Size = 0x400;
     PsxFastMem.Type = 2;
 
