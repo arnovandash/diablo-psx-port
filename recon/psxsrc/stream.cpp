@@ -753,6 +753,7 @@ void STR_PlayStream(SFXHDR *sfh, unsigned char *Src, int size)
     while (sfh->DMA_size)
         STR_DMAControl(sfh);
     sfh->DMA_size = 0x2F80;
+#ifndef DIABLO_PORT
     if (!sfh->stream_playing) {
         STR_PlaySFX(sfh);
         sfh->playing = 1;
@@ -760,6 +761,7 @@ void STR_PlayStream(SFXHDR *sfh, unsigned char *Src, int size)
     } else {
         sfh->stream_playing--;
     }
+#endif
     sfh->sec_num++;
     sfh->stream_read += 0x80 + size;
     sfh->stream_pos += size;
@@ -769,6 +771,17 @@ void STR_PlayStream(SFXHDR *sfh, unsigned char *Src, int size)
         sfh->stream_sec = 0;
         sfh->stream_offs = 0;
     }
+#ifdef DIABLO_PORT
+    if (!sfh->stream_playing) {
+        while (sfh->DMA_size)
+            STR_DMAControl(sfh);
+        STR_PlaySFX(sfh);
+        sfh->playing = 1;
+        sfh->stream_playing = -1;
+    } else {
+        sfh->stream_playing--;
+    }
+#endif
 }
 
 /* @0x800999AC STREAM.CPP:1145 */
