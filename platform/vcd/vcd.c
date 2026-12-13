@@ -29,7 +29,11 @@
 #define PREGAP       150
 #define SYS_SECTORS  24
 #ifndef VCD_ROOT
+#ifdef __NDS__
+#define VCD_ROOT     "fat:/diablo/"
+#else
 #define VCD_ROOT     "/cd/"
+#endif
 #endif
 
 typedef struct { unsigned char minute, second, sector, track; } CdlLOC;
@@ -50,8 +54,17 @@ static int total_sectors;
 static unsigned char *sysdata;   /* sectors 0..23, 2048 each (user data of system area) */
 static int inited;
 
+#ifdef __NDS__
+int vcd_sectors_per_second = 300;
+#else
 int vcd_sectors_per_second = 2400;
+#endif
 int vcd_trace = 0;   /* set 1 to log every seek */
+#ifdef __NDS__
+extern unsigned int nds_platform_ms(void);
+unsigned long nds_prof_vcd_sectors;
+unsigned long nds_prof_vcd_ms;
+#endif
 
 /* ---- drive state ---- */
 static unsigned char dr_mode = 0x20;     /* last Setmode param */
@@ -72,12 +85,26 @@ static int in_poll;
 static int rd_active, rd_sectors_left, rd_mode;
 static unsigned char *rd_dst;
 
-static void vlog(const char *s) { printf("[vcd] %s\n", s); }
+static void vlog(const char *s)
+{
+    printf("[vcd] %s\n", s);
+#ifdef __NDS__
+    {
+        char buf[128];
+        extern void nds_debug_puts(const char *msg);
+        snprintf(buf, sizeof buf, "[vcd] %s", s);
+        nds_debug_puts(buf);
+    }
+#endif
+}
 
 static double now_ms(void)
 {
 #ifdef __EMSCRIPTEN__
     return emscripten_get_now();
+#elif defined(__NDS__)
+    extern unsigned int nds_platform_ms(void);
+    return (double)nds_platform_ms();
 #else
     return 0;
 #endif
@@ -159,12 +186,36 @@ static int read_user(int lba, unsigned char *dst)
         if (!v->fp) { static int e; if (e++ < 5) printf("[vcd] ERROR cannot open %s\n", path); memset(dst, 0, 2048); return 1; }
     }
     {
+        static unsigned char ra_buf[32768];
+        static VFile *ra_file = NULL;
+        static int ra_lba_start = -1;
+        static int ra_lba_count = 0;
+
+        if (v == ra_file && lba >= ra_lba_start && lba < ra_lba_start + ra_lba_count) {
+            memcpy(dst, ra_buf + (lba - ra_lba_start) * 2048, 2048);
+            return 1;
+        }
+
         long off = (long)(lba - v->lba) * 2048;
         size_t n;
-        memset(dst, 0, 2048);
+#ifdef __NDS__
+        unsigned int t0 = nds_platform_ms();
+#endif
         fseek(v->fp, off, SEEK_SET);
-        n = fread(dst, 1, 2048, v->fp);
-        (void)n;
+        n = fread(ra_buf, 1, sizeof ra_buf, v->fp);
+#ifdef __NDS__
+        nds_prof_vcd_sectors++;
+        nds_prof_vcd_ms += nds_platform_ms() - t0;
+#endif
+        ra_file = v;
+        ra_lba_start = lba;
+        ra_lba_count = (int)((n + 2047) / 2048);
+        if (n < sizeof ra_buf) memset(ra_buf + n, 0, sizeof ra_buf - n);
+        if (ra_lba_count > 0) {
+            memcpy(dst, ra_buf, 2048);
+        } else {
+            memset(dst, 0, 2048);
+        }
     }
     return 1;
 }
@@ -229,6 +280,9 @@ int CdGetToc(CdlLOC *toc)
 {
     /* track 1 starts at 00:02:00; entries are BCD MSF. toc[0] is touched by the caller as a "done" flag. */
     int i, end = total_sectors + PREGAP;
+#ifdef __NDS__
+    vlog("CdGetToc");
+#endif
     for (i = 0; i < 3; i++) { toc[i].minute = 0; toc[i].second = 0x02; toc[i].sector = 0; toc[i].track = 0; }
     toc[2].minute = (unsigned char)bcd(end / 75 / 60); toc[2].second = (unsigned char)bcd(end / 75 % 60);
     toc[2].sector = (unsigned char)bcd(end % 75);
@@ -277,6 +331,12 @@ int CdControl(unsigned char com, unsigned char *param, unsigned char *result)
         if (param) dr_loc = CdPosToInt((CdlLOC *)param) + PREGAP;
         dr_pos = dr_loc; dr_reading = 1; sect_valid = 0; rd_active = 0;
         dr_stat = 0x22;
+#ifdef __NDS__
+        {
+            static int nreads;
+            if (++nreads <= 5) vlog("CdControl ReadN/S");
+        }
+#endif
         break;
     case 0x15: case 0x16: /* SeekL/SeekP */
         if (param) dr_loc = CdPosToInt((CdlLOC *)param) + PREGAP;

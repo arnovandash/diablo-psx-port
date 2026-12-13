@@ -12,6 +12,14 @@ void host_report_error(const char *kind, const char *text, const char *file, int
 {
     printf("[FATAL] %s: file=%s line=%d text=%s\n", kind, file ? file : "(null)", line, text ? text : "(null)");
     fflush(stdout);
+#ifdef __NDS__
+    {
+        char buf[160];
+        extern void nds_debug_puts(const char *s);
+        snprintf(buf, sizeof buf, "[FATAL] %s: file=%s line=%d text=%s", kind, file ? file : "(null)", line, text ? text : "(null)");
+        nds_debug_puts(buf);
+    }
+#endif
 }
 
 void host_halt(const char *why)
@@ -20,6 +28,14 @@ void host_halt(const char *why)
         halted = 1;
         printf("[HALT] %s: game halted\n", why);
         fflush(stdout);
+#ifdef __NDS__
+        {
+            char buf[160];
+            extern void nds_debug_puts(const char *s);
+            snprintf(buf, sizeof buf, "[HALT] %s: game halted", why);
+            nds_debug_puts(buf);
+        }
+#endif
 #ifdef __EMSCRIPTEN__
         EM_ASM({ console.log("[HALT] stack:\n" + new Error().stack); });
         EM_ASM({ if (typeof Module.onGameHalt === 'function') Module.onGameHalt(UTF8ToString($0)); }, why);
@@ -28,11 +44,27 @@ void host_halt(const char *why)
 #ifdef __EMSCRIPTEN__
     for (;;)
         emscripten_sleep(1000);
+#elif defined(__NDS__)
+    extern void nds_platform_halt(void);
+    nds_platform_halt();
 #endif
 }
 
 extern void port_check_stackmarks(const char *tag);
-void host_trace(const char *msg) { printf("[trace] %s\n", msg); fflush(stdout); port_check_stackmarks(msg); }
+void host_trace(const char *msg)
+{
+    printf("[trace] %s\n", msg);
+    fflush(stdout);
+#ifdef __NDS__
+    {
+        char buf[160];
+        extern void nds_debug_puts(const char *s);
+        snprintf(buf, sizeof buf, "[trace] %s", msg);
+        nds_debug_puts(buf);
+    }
+#endif
+    port_check_stackmarks(msg);
+}
 
 /* Debug command channel: JS sets Module.dbgCmd (see tools/browse.mjs EVAL=), the game polls it (recon CheckTriggers):
  * 1 = go down one dungeon level (as if the stairs were taken), 2 = go up one level. */

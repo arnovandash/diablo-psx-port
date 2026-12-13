@@ -9,6 +9,8 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #define HOSTFS_ROOT "/saves"
+#elif defined(__NDS__)
+#define HOSTFS_ROOT "fat:/diablo/saves"
 #else
 #define HOSTFS_ROOT "./saves"
 #endif
@@ -36,6 +38,9 @@ static void path_of(char *out, size_t n, const char *dir, const char *name)
 static void ensure_dir(const char *dir)
 {
     char p[160];
+#ifdef __NDS__
+    mkdir("fat:/diablo", 0777);
+#endif
     mkdir(HOSTFS_ROOT, 0777);
     path_of(p, sizeof p, dir, "");
     mkdir(p, 0777);
@@ -46,6 +51,9 @@ void hostfs_init(void)
 #ifdef __EMSCRIPTEN__
     hostfs_js_mount();
 #else
+#ifdef __NDS__
+    mkdir("fat:/diablo", 0777);
+#endif
     mkdir(HOSTFS_ROOT, 0777);
 #endif
     printf("[hostfs] ready at %s\n", HOSTFS_ROOT);
