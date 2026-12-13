@@ -766,9 +766,19 @@ static BOOL CheckTrigLevel(int level)
 }
 
 /* @0x80076AC8 */
+#ifdef DIABLO_PORT
+extern "C" int port_dbg_poll(void);   /* platform/dbg.c: debug commands from the browser console */
+#endif
 void CheckTriggers(int pnum)
 {
     int x, y;
+#ifdef DIABLO_PORT
+    if (pnum == myplr) {
+        int cmd = port_dbg_poll();
+        if (cmd == 1) { FadeGameOut(); StartNewLvl(myplr, WM_DIABNEXTLVL, currlevel + 1); return; }
+        if (cmd == 2) { FadeGameOut(); StartNewLvl(myplr, WM_DIABPREVLVL, currlevel - 1); return; }
+    }
+#endif
 
     if (plr[0].plractive == 0)
         myplr = 1;

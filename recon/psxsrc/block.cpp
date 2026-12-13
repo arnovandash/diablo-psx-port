@@ -63,6 +63,11 @@ extern "C" unsigned char GAL_Unlock(long Handle);
 void MyRoutine(CBlocks &B, int x, int y);
 
 extern "C" void *SetSp(void *newsp);
+#ifdef DIABLO_PORT   /* the 24-bit pointer fields of the cache lists hold a wasm address (< 16 MiB), not a KSEG0 one */
+#define KSEG0_BITS 0
+#else
+#define KSEG0_BITS 0x80000000
+#endif
 #ifdef DIABLO_PORT   /* the PSX D-cache scratchpad (0x1F800000) is a host buffer (port/shim/hw_stub.c) */
 extern "C" unsigned char psx_scratchpad[1024];
 #define PSX_SCRATCH ((void *)psx_scratchpad)
@@ -1119,7 +1124,7 @@ void CBlocks::PrintMonsters(int x, int y)
             int by;
 
             StartAnim = 0;
-            MyMonst = (MonsterStruct *)(InfoList->Items[f].uMStr.MyMonst | 0x80000000);
+            MyMonst = (MonsterStruct *)(InfoList->Items[f].uMStr.MyMonst | KSEG0_BITS);
             bx = MyMonst->_mx / 2 - 8;
             by = MyMonst->_my / 2 - 8;
             ScrXOff = MyMonst->_mxoff * 625 / 1000;
@@ -1198,7 +1203,7 @@ void CBlocks::PrintMonsters(int x, int y)
 
             Index = InfoList->Items[f].uMStr.Index;
             if (Index >= 4) {
-                MonsterStruct *MyMonst = (MonsterStruct *)(InfoList->Items[f].uMStr.MyMonst | 0x80000000);
+                MonsterStruct *MyMonst = (MonsterStruct *)(InfoList->Items[f].uMStr.MyMonst | KSEG0_BITS);
                 if (!(MyMonst->_mFlags & 1)) {
                     int bx;
                     int by;
@@ -1474,7 +1479,7 @@ void CBlocks::PrintObjects(int x, int y)
             OBJ_PFUNC PFunc;
             int Index;
 
-            OStr = (ObjectStruct *)(InfoList->Items[f].uOStr.MyObject | 0x80000000);
+            OStr = (ObjectStruct *)(InfoList->Items[f].uOStr.MyObject | KSEG0_BITS);
             Index = InfoList->Items[f].uOStr.Index;
             PFunc = ObjPrintFuncs[OStr->_otype];
             if (z)
@@ -1525,6 +1530,10 @@ void CBlocks::PrintObjects(int x, int y)
                         addPrim(&ThisOt[OtPos], ShadFt4);
                     }
                 }
+#ifdef DIABLO_PORT   /* a print handler returns NULL for an out-of-range frame; retail then scribbles on low RAM (harmless on the PSX, a trap on wasm) */
+                if (!Ft4)
+                    continue;
+#endif
                 setShadeTex(Ft4, 0);
                 Col = GetHighlightCol(Index, _pcursobj, P1ObjSelCol | 0x8000, P2ObjSelCol | 0x8000, P12ObjSelCol | 0x8000);
                 if (Col != -1) {
@@ -1691,7 +1700,7 @@ void CBlocks::PrintItems(int x, int y)
             int blockb;
 
             Ft4 = NULL;
-            IStr = (ItemStruct *)(InfoList->Items[f].uIStr.MyItem | 0x80000000);
+            IStr = (ItemStruct *)(InfoList->Items[f].uIStr.MyItem | KSEG0_BITS);
             Index = InfoList->Items[f].uIStr.Index;
             /* Block-local, record-less products: x/y parameters die at the Wx/Wy setup (retail s0/s1). */
             int x = IStr->_ix * 20;
@@ -1828,7 +1837,7 @@ void CBlocks::PrintMissiles(int x, int y)
     for (int f = 0; f < Total; f++) {
         int Sx;
         int Sy;
-        MissileStruct *MissStr = (MissileStruct *)(InfoList->Items[f].uMissStr.MyMiss | 0x80000000);
+        MissileStruct *MissStr = (MissileStruct *)(InfoList->Items[f].uMissStr.MyMiss | KSEG0_BITS);
         Sy = MissStr->_miy * 20;
         int mx = MissStr->_mix * 20;   /* record-less loop-local holder (retail: own local reg, no SYM record) */
         Sx = Cx + WorldToScrX(mx, Sy) - Wx;

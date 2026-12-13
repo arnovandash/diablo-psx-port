@@ -28,7 +28,9 @@
 #define SECTOR_RAW   2352
 #define PREGAP       150
 #define SYS_SECTORS  24
+#ifndef VCD_ROOT
 #define VCD_ROOT     "/cd/"
+#endif
 
 typedef struct { unsigned char minute, second, sector, track; } CdlLOC;
 typedef struct { CdlLOC pos; unsigned long size; char name[16]; } CdlFILE;
@@ -137,7 +139,7 @@ static VFile *find_by_name(const char *n)
 {
     int i;
     for (i = 0; i < nfiles; i++)
-        if (!ci_equal(files[i].name, n)) return &files[i];
+        if (ci_equal(files[i].name, n)) return &files[i];
     return NULL;
 }
 

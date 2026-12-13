@@ -12,28 +12,8 @@ KEEP="${VCD_FILES:-LUMP.BIN LUMP.DIR STREAM1.BIN STREAM1.DIR STREAM2.DIR STREAM3
 mkdir -p "$DST"
 # The code is the Japanese build: its font/UI layout needs the Japanese LUMP (the USA LUMP renders garbled text).
 # Extract once:  python3 tools/extract_disc.py --only LUMP.BIN LUMP.DIR "<JP .bin>" data/jp
-# The index keeps the USA LBAs and sizes (the JP LUMP.BIN is 7 sectors longer; the tail is not read at boot).
+# stage_layout.py gives the virtual disc its own consistent layout (JP LUMP.BIN is 7 sectors longer than the USA one,
+# so it is relocated; ISO directory, vcd.idx and file sizes agree). Test: platform/vcd/test_layout.sh
 JPSRC="${JP_DATA:-$ROOT/data/jp}"
-python3 -I - "$SRC" "$DST" $KEEP <<'PY'
-import json, os, shutil, sys
-src, dst, keep = sys.argv[1], sys.argv[2], set(sys.argv[3:])
-m = json.load(open(os.path.join(src, 'manifest.json')))
-lines = ['@total %d 0 0' % m['total_sectors']]
-for f in m['files']:
-    # index every file (so CdSearchFile/LBA lookups work), stage only the kept ones
-    lines.append('%s %d %d %d' % (f['name'], f['lba'], f['sector_count'], f['size_bytes']))
-    if f['name'] in keep:
-        d = os.path.join(dst, f['name'])
-        if not os.path.exists(d):
-            s = os.path.join(src, f['path'])
-            try: os.link(s, d)
-            except OSError: shutil.copyfile(s, d)
-shutil.copyfile(os.path.join(src, 'system_sectors.bin'), os.path.join(dst, 'SYSTEM_SECTORS'))
-open(os.path.join(dst, 'vcd.idx'), 'w').write('\n'.join(lines) + '\n')
-print('staged', len(keep), 'files ->', dst)
-PY
-if [ -f "$JPSRC/files/LUMP.BIN" ] && [ -f "$JPSRC/files/LUMP.DIR" ]; then
-    for f in LUMP.BIN LUMP.DIR; do rm -f "$DST/$f"; cp "$JPSRC/files/$f" "$DST/$f"; done
-    echo "using Japanese LUMP from $JPSRC"
-fi
+python3 -I "$ROOT/platform/vcd/stage_layout.py" "$SRC" "$DST" "$JPSRC" $KEEP
 du -shL "$DST"

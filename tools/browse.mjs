@@ -45,6 +45,8 @@ for (const k of (process.env.KEYS || '').split(',').filter(Boolean)) {
   const ev = type => send('Input.dispatchKeyEvent', { type, windowsVirtualKeyCode: vk, code, key, text: type === 'keyDown' && key.length === 1 ? key : undefined });
   setTimeout(async () => { await ev('keyDown'); await sleep(Number(hold)); await ev('keyUp'); }, Number(t) * 1000);
 }
+// EVAL="t:js;t:js" runs JS in the page at t seconds (e.g. 30:Module.dbgCmd=1 goes down one dungeon level)
+for (const e of (process.env.EVAL || '').split(';').filter(Boolean)) { const i = e.indexOf(':'); setTimeout(() => send('Runtime.evaluate', { expression: e.slice(i + 1) }), Number(e.slice(0, i)) * 1000); }
 for (const t of times.split(',').map(Number)) {
   const wait = t * 1000 - (Date.now() - t0);
   if (wait > 0) await sleep(wait);

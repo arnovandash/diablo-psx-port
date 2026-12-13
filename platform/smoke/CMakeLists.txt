@@ -1,4 +1,4 @@
-add_executable(smoke main.c)
+add_executable(smoke main.c stubs.c)
 target_link_libraries(smoke PRIVATE psycross)
 if(EMSCRIPTEN)
   set_target_properties(smoke PROPERTIES
