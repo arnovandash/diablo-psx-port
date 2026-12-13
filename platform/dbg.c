@@ -42,3 +42,12 @@ int port_dbg_poll(void) { return port_dbg_poll_js(); }
 #else
 int port_dbg_poll(void) { return 0; }
 #endif
+
+/* Module.dbgPos = 1: log the player position (world sub-units) every game tick as [pos] ms level worldx worldy mode, to
+ * measure walking speed from the browser. */
+#ifdef __EMSCRIPTEN__
+EM_JS(void, port_dbg_pos_js, (int lvl, int wx, int wy, int mode), { if (Module.dbgPos) console.log('[pos] ' + Math.round(performance.now()) + ' ' + lvl + ' ' + wx + ' ' + wy + ' ' + mode); });
+void port_dbg_pos(int lvl, int wx, int wy, int mode) { port_dbg_pos_js(lvl, wx, wy, mode); }
+#else
+void port_dbg_pos(int lvl, int wx, int wy, int mode) { (void)lvl; (void)wx; (void)wy; (void)mode; }
+#endif
