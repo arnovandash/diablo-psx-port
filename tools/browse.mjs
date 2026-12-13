@@ -6,7 +6,8 @@ import fs from 'fs';
 import { spawn } from 'child_process';
 const [,, url, outdir, times = '10', port = '9333'] = process.argv;
 fs.mkdirSync(outdir, { recursive: true });
-const prof = fs.mkdtempSync('/tmp/brave-prof-');
+// PROFILE=<dir> keeps the browser profile (IndexedDB saves) between runs
+const prof = process.env.PROFILE ? (fs.mkdirSync(process.env.PROFILE, { recursive: true }), process.env.PROFILE) : fs.mkdtempSync('/tmp/brave-prof-');
 const brave = spawn('/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
   ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, '--use-angle=swiftshader',
    '--enable-unsafe-swiftshader', '--no-first-run', '--autoplay-policy=no-user-gesture-required',
@@ -54,5 +55,5 @@ for (const t of times.split(',').map(Number)) {
   if (r) fs.writeFileSync(`${outdir}/shot_${t}s.png`, Buffer.from(r.data, 'base64')); else log.write('SCREENSHOT TIMEOUT (page busy)\n');
   console.log('shot', t);
 }
-log.end(); brave.kill(); fs.rmSync(prof, { recursive: true, force: true });
+log.end(); brave.kill(); if (!process.env.PROFILE) fs.rmSync(prof, { recursive: true, force: true });
 process.exit(0);

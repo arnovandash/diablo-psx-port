@@ -8,6 +8,8 @@ add_executable(diablo_game
   vcd/vcd.c
   vcd/alias.c
   sdk_shim.c
+  hostfs.c
+  memcard_host.c
   dbg.c)
 target_include_directories(diablo_game PRIVATE ${CMAKE_SOURCE_DIR}/port/shim vcd)
 target_link_libraries(diablo_game PRIVATE diablo_game_cpp diablo_game_c psycross)
@@ -24,7 +26,7 @@ if(EMSCRIPTEN)
   endif()
   target_link_options(diablo_game PRIVATE
     --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
-    -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536
+    -sASYNCIFY -sASYNCIFY_STACK_SIZE=65536 -lidbfs.js
     -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=256MB -sSTACK_SIZE=1MB
     -sEXPORTED_RUNTIME_METHODS=ccall,cwrap
     -sERROR_ON_UNDEFINED_SYMBOLS=0 -sWARN_ON_UNDEFINED_SYMBOLS=1

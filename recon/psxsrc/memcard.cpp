@@ -8,6 +8,15 @@
 #include "psxsrc/gen/externs_memcard.h"
 #include "psxsrc/gen/protos_memcard.h"
 
+#ifdef DIABLO_PORT
+/* The BIOS file API (bu00: paths) is served by platform/memcard_host.c under psx_ names: libc's own open/close/
+ * read/write (used by opendir and friends) must stay intact. */
+#define open(...) psx_open(__VA_ARGS__)
+#define close(...) psx_close(__VA_ARGS__)
+#define read(...) psx_read(__VA_ARGS__)
+#define write(...) psx_write(__VA_ARGS__)
+#endif
+
 extern "C" {
 char *strcpy(char *dst, const char *src);
 int sprintf(char *buf, const char *fmt, ...);

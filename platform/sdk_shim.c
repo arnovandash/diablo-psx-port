@@ -1,6 +1,6 @@
 /* platform/sdk_shim.c -- host equivalents of the PsyQ kernel/library services PsyCross lacks or stubs:
  * interrupt emulation (root counter 2 tick, "interrupt points"), BIOS events, critical sections, root counters,
- * memory card (no card present), multitap (none), file API, plus a once-per-name stub-hit log.
+ * multitap (none), file API, plus a once-per-name stub-hit log.
  *
  * Interrupt model: the PSX code relies on interrupts (timer tick, CD ready) firing while it busy-waits. The host
  * is single threaded, so interrupts are delivered synchronously from PSX_IrqPoll(), which is called from every
@@ -293,46 +293,8 @@ void DeliverEvent(unsigned long desc, long spec)
 }
 void UnDeliverEvent(unsigned long desc, long spec) { (void)desc; (void)spec; }
 
-/* ---------------------------------------------------------------------------------------- memory card: none present */
-#define HwCARD  0xf0000011UL
-#define SwCARD  0xf4000001UL
-#define EvSpIOE 0x0004
-#define EvSpERROR 0x8000
-#define EvSpTIMOUT 0x0100
-#define EvSpNEW 0x2000
-static void card_no_card(int sw)
-{
-    DeliverEvent(sw ? SwCARD : HwCARD, EvSpTIMOUT);
-}
-void InitCARD(long val) { (void)val; }
-long StartCARD(void) { return 1; }
-void StopCARD(void) { }
-void _bu_init(void) { }
-long _card_info(long chan) { (void)chan; card_no_card(0); return 1; }
-long _card_clear(long chan) { (void)chan; card_no_card(0); return 1; }
-long _card_load(long chan) { (void)chan; card_no_card(1); return 1; }
-long _card_read(long chan, long block, unsigned char *buf) { (void)chan; (void)block; (void)buf; card_no_card(1); return 1; }
-long _card_write(long chan, long block, unsigned char *buf) { (void)chan; (void)block; (void)buf; card_no_card(1); return 1; }
-long _card_wait(long chan) { (void)chan; return 1; }
-long _card_status(long chan) { (void)chan; return 0; }
-long _card_auto(long v) { (void)v; return 0; }
-long _card_chan(void) { return 0; }
-long _card_format(long chan) { (void)chan; card_no_card(1); return 0; }
-long _new_card(void) { return 0; }
-long _get_errno(void) { return 0; }
-
-/* BIOS file API (memcard.cpp: open/close/read/write/erase/format/firstfile/nextfile). No card: every open fails.
- * The names clash with libc; the game's declarations use PsyQ signatures so these are strong definitions that win
- * over libc's (libc's file API is not used by the game). */
-long open(const char *name, long flags) { (void)name; (void)flags; return -1; }
+/* Memory card and BIOS file API: platform/memcard_host.c (files in the hostfs store). */
 long psx_lseek(long fd, long off, long whence) { (void)fd; (void)off; (void)whence; return -1; }
-long close(long fd) { (void)fd; return -1; }
-long read(long fd, void *buf, long n) { (void)fd; (void)buf; (void)n; return -1; }
-long write(long fd, void *buf, long n) { (void)fd; (void)buf; (void)n; return -1; }
-long erase(const char *name) { (void)name; return 0; }
-long format(const char *dev) { (void)dev; return 0; }
-void *firstfile(const char *pat, void *dir) { (void)pat; (void)dir; return 0; }
-void *nextfile(void *dir) { (void)dir; return 0; }
 
 /* ---------------------------------------------------------------------------------------- libtap / libetc pad */
 extern void PadInitDirect(unsigned char *pad1, unsigned char *pad2);

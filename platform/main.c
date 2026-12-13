@@ -4,6 +4,7 @@
 #include <PsyX/PsyX_public.h>
 #include <libetc.h>
 #include "vcd/vcd.h"
+#include "hostfs.h"
 
 extern void GLIB_Main(void);   /* recon/glibdev/source/gmain.c (the PSX `main`) */
 extern int CdInit(void);
@@ -18,6 +19,7 @@ int main(int argc, char **argv)
     (void)argc; (void)argv;
     printf("[boot] diablo-psx-port wasm32\n");
     printf("[boot] work ram %p..%p (PSX primitive tags hold 24-bit addresses: must stay below 0x1000000)\n", (void *)port_work_ram, (void *)(port_work_ram + port_work_ram_size));
+    hostfs_init();   /* saves: load the persistent store before the game starts */
     PsyX_Initialise("Diablo", 640, 480, 0);   /* the 320x240 PSX display is scaled to this canvas */
     /* On Emscripten the vblank counter only runs once SetVideoMode installs the timer loop, and the game calls
      * VSync(0) twice before its own SetVideoMode(0) (VID_OpenModule). */

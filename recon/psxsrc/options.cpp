@@ -7,7 +7,11 @@
 
 /* File statics in retail storage order; ASPSX 2.67 packs the byte objects. */
 static TextDat *Slider;
+#ifdef DIABLO_PORT
+static int sw = 46;   /* slider width, normally set by DrawOptions; the front end loads a save before that ever runs (divide by zero) */
+#else
 static int sw;
+#endif
 static int sx;
 static int sy;
 static unsigned char Adjust;

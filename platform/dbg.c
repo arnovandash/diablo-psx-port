@@ -51,3 +51,6 @@ void port_dbg_pos(int lvl, int wx, int wy, int mode) { port_dbg_pos_js(lvl, wx, 
 #else
 void port_dbg_pos(int lvl, int wx, int wy, int mode) { (void)lvl; (void)wx; (void)wy; (void)mode; }
 #endif
+
+/* Debug trace of one integer from the game code: [dbg] name value */
+void port_log_int(const char *name, int v) { printf("[dbg] %s %d\n", name, v); }
