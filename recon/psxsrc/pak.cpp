@@ -216,7 +216,15 @@ int PAK_DoUnpak(unsigned char *Dest, const unsigned char *Source)
             From = Dest + (char)ch;
 
         }
+#ifdef DIABLO_PORT
+        /* Overlapping LZ77 back-references (From < Dest < From + size) rely on
+         * forward byte-by-byte propagation; wasm32 memcpy lowers to memory.copy
+         * (memmove semantics), which corrupts RLE runs with zeros on load. */
+        for (int i = 0; i < size; i++)
+            Dest[i] = From[i];
+#else
         memcpy(Dest, From, size);
+#endif
         Dest += size;
         outsize += size;
 
