@@ -770,6 +770,8 @@ static BOOL CheckTrigLevel(int level)
 extern "C" int port_dbg_poll(void);   /* platform/dbg.c: debug commands from the browser console */
 extern "C" void port_dbg_pos(int lvl, int wx, int wy, int mode);
 void port_dbg_talk(int type);   /* towners.cpp */
+enum GM_SPEEDS { GM_SPEED_NORMAL_ = 0 };
+void SetSpeed(enum GM_SPEEDS Speed);   /* diablo.cpp */
 #endif
 void CheckTriggers(int pnum)
 {
@@ -779,6 +781,7 @@ void CheckTriggers(int pnum)
         int cmd = port_dbg_poll();
         port_dbg_pos(currlevel, plr[pnum].WorldX, plr[pnum].WorldY, plr[pnum]._pmode);
         if (cmd == 1) { FadeGameOut(); StartNewLvl(myplr, WM_DIABNEXTLVL, currlevel + 1); return; }
+        if (cmd == 4 || cmd == 5) { SetSpeed(cmd == 4 ? (enum GM_SPEEDS)1 : (enum GM_SPEEDS)0); return; }   /* debug: the in-game game speed option */
         if (cmd == 2) { FadeGameOut(); StartNewLvl(myplr, WM_DIABPREVLVL, currlevel - 1); return; }
         if (cmd >= 100 && cmd < 120 && currlevel == 0) { port_dbg_talk(cmd - 100); return; }
     }

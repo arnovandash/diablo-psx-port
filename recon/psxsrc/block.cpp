@@ -1768,6 +1768,10 @@ void CBlocks::PrintItems(int x, int y)
                         Ft4 = ItemTexDat->PrintFt4(IStr->ItemFrame, Sx, Sy, 0, OtPos, 0);
                 }
             }
+#ifdef DIABLO_PORT   /* an item that is not drawn in this pass (static items in the animation pass, animated ones in the second) leaves Ft4 NULL; the PSX wrote through it into harmless low RAM, wasm traps (segfault entering a level with an item in view) */
+            if (Ft4 == NULL)
+                continue;
+#endif
             Col = GetHighlightCol(Index, _pcursitem, P1ItemSelCol | 0x8000, P2ItemSelCol | 0x8000, P12ItemSelCol | 0x8000);
             if (Col != -1) {
                 Ft4->clut = SCR_NeedHighlightPal(Ft4->clut, Col, 16);

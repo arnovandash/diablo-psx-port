@@ -10,8 +10,12 @@ div#log{white-space:pre-wrap;max-height:25vh;overflow:auto;padding:4px}</style><
 var Module = {
   canvas: document.getElementById('canvas'),
   print: function(t){ console.log(t); document.getElementById('log').textContent += t + '\n'; },
-  printErr: function(t){ console.warn(t); document.getElementById('log').textContent += t + '\n'; }
+  printErr: function(t){ console.warn(t); document.getElementById('log').textContent += t + '\n'; },
+  /* a crash explains itself: dump the symbolized wasm stack (function names are kept in the wasm) to the console and the log */
+  onAbort: function(what){ Module.print('[ABORT] ' + what + '\n' + new Error().stack); }
 };
+window.addEventListener('error', function(e){ Module.print('[ERROR] ' + e.message + '\n' + (e.error && e.error.stack || '')); });
+window.addEventListener('unhandledrejection', function(e){ Module.print('[REJECT] ' + (e.reason && (e.reason.stack || e.reason)) ); });
 </script>
 {{{ SCRIPT }}}
 </body></html>
