@@ -1105,6 +1105,9 @@ void DrawBackTSK(TASK *T)
         TSK_Sleep(1);
         TitleFlag = 0;
     }
+#ifdef DIABLO_PORT
+    LargeFont.ThisDat = MediumFont.ThisDat;   /* undo the FRONTEND large font (see FeInitMainStuff) */
+#endif
     GM_FinishedUsing(FeTData);
     GM_FinishedUsing(FlameTData);
     FeTData = NULL;
@@ -1126,6 +1129,12 @@ void FeInitMainStuff(TASK *T2)
     if (!FeTData)
 
         FeTData = GM_UseTexData(0xCB);
+#ifdef DIABLO_PORT
+    /* The Japanese executable zero-initialises both fonts (TextureId 0 = PANEL), and the Japanese PANEL has no
+     * large-font glyphs (kanji are used instead). The Latin large font (LFontTab, frames 0..76) lives in
+     * FRONTEND (0xCB), so point LargeFont at it while the front end is up. */
+    LargeFont.ThisDat = FeTData;
+#endif
 
 
 
