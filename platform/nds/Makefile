@@ -1,0 +1,227 @@
+# platform/nds/Makefile -- Cross-compile diablo_game_cpp + diablo_game_c for Nintendo DS (ARM946E-S)
+# Run via: tools/nds-docker.sh make -C platform/nds libs -j8
+
+REPO_ROOT := ../..
+BUILD_DIR := $(REPO_ROOT)/build-nds
+OBJ_DIR   := $(BUILD_DIR)/obj
+
+CC  := arm-none-eabi-gcc
+CXX := arm-none-eabi-g++
+AR  := arm-none-eabi-ar
+AS  := arm-none-eabi-gcc
+SIZE := arm-none-eabi-size
+
+WORK_RAM_BYTES ?= 1572864
+STACK_SCALE    ?= 2
+
+ARCH_FLAGS := -march=armv5te -mtune=arm946e-s -mthumb-interwork
+THUMB_FLAGS := $(ARCH_FLAGS) -mthumb -ffunction-sections -fdata-sections
+
+COMMON_DEFS := -D__NDS__ -D__BLOCKSDS__ -DARM9 -DDIABLO_PORT=1 -DDIABLO_PORT_TRACE=1 \
+               -DUSE_EXTENDED_PRIM_POINTERS=0 \
+               -DPORT_WORK_RAM_BYTES=$(WORK_RAM_BYTES) -DTSK_PORT_STACK_SCALE=$(STACK_SCALE)
+
+CPP_INCLUDES := -I$(REPO_ROOT)/port/include \
+                -I$(REPO_ROOT)/recon \
+                -I$(REPO_ROOT)/recon/psxsrc \
+                -I$(REPO_ROOT)/recon/source \
+                -I$(REPO_ROOT)/recon/glibdev \
+                -I$(REPO_ROOT)/third_party/PsyCross/include \
+                -I$(REPO_ROOT)/third_party/PsyCross/include/psx \
+                -I$(BLOCKSDS)/libs/libnds/include
+
+C_INCLUDES := -I$(REPO_ROOT) \
+              -I$(REPO_ROOT)/port/shim \
+              -I$(REPO_ROOT)/recon \
+              -I$(REPO_ROOT)/recon/psxsrc \
+              -I$(REPO_ROOT)/recon/glibdev \
+              -I$(REPO_ROOT)/recon/glibdev/source \
+              -I$(REPO_ROOT)/recon/eaclib \
+              -I$(REPO_ROOT)/third_party/PsyCross/include \
+              -I$(REPO_ROOT)/third_party/PsyCross/include/psx \
+              -I$(BLOCKSDS)/libs/libnds/include
+
+CXXFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(CPP_INCLUDES) \
+            -std=gnu++98 -fsigned-char -fno-short-enums -Os -w -fpermissive -fno-exceptions -fno-rtti \
+            -Ddaylight=diablo_daylight \
+            -Wno-error=return-mismatch -include $(REPO_ROOT)/port/include/port_prelude.h
+
+RECON_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(C_INCLUDES) \
+                -std=gnu89 -fsigned-char -fno-short-enums -Os -w \
+                -Wno-error=implicit-function-declaration \
+                -Wno-error=incompatible-pointer-types \
+                -Wno-error=int-conversion \
+                -include $(REPO_ROOT)/port/include/port_c.h
+
+SHIM_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(C_INCLUDES) \
+               -std=gnu99 -fno-short-enums -O2 -Wall -Wno-unused-function \
+               -include $(REPO_ROOT)/port/include/port_c.h
+
+ASMFLAGS := $(ARCH_FLAGS) $(COMMON_DEFS) -x assembler-with-cpp
+
+CPP_SRCS := $(wildcard $(REPO_ROOT)/recon/source/*.cpp $(REPO_ROOT)/recon/psxsrc/*.cpp)
+
+C_RECON_SRCS := \
+    $(REPO_ROOT)/recon/glibdev/source/gal.c \
+    $(REPO_ROOT)/recon/glibdev/source/gmain.c \
+    $(REPO_ROOT)/recon/glibdev/source/gutils.c \
+    $(REPO_ROOT)/recon/glibdev/source/tasker.c \
+    $(REPO_ROOT)/recon/glibdev/source/tick.c \
+    $(REPO_ROOT)/recon/glibdev/source/psx/gdebug.c \
+    $(REPO_ROOT)/recon/glibdev/source/psx/gsys.c \
+    $(REPO_ROOT)/recon/glibdev/source/psx/gtimsys.c \
+    $(REPO_ROOT)/recon/glibdev/source/psx/vrip.c \
+    $(REPO_ROOT)/recon/eaclib/abortmsg.c \
+    $(REPO_ROOT)/recon/eaclib/addtimer.c \
+    $(REPO_ROOT)/recon/eaclib/blockio.c \
+    $(REPO_ROOT)/recon/eaclib/cache.c \
+    $(REPO_ROOT)/recon/eaclib/callback.c \
+    $(REPO_ROOT)/recon/eaclib/cdrom.c \
+    $(REPO_ROOT)/recon/eaclib/cdstream.c \
+    $(REPO_ROOT)/recon/eaclib/compact.c \
+    $(REPO_ROOT)/recon/eaclib/ddx.c \
+    $(REPO_ROOT)/recon/eaclib/eac_async.c \
+    $(REPO_ROOT)/recon/eaclib/eac_fileio.c \
+    $(REPO_ROOT)/recon/eaclib/exit.c \
+    $(REPO_ROOT)/recon/eaclib/filename.c \
+    $(REPO_ROOT)/recon/eaclib/filesize.c \
+    $(REPO_ROOT)/recon/eaclib/filexist.c \
+    $(REPO_ROOT)/recon/eaclib/getcycle.c \
+    $(REPO_ROOT)/recon/eaclib/inittmr.c \
+    $(REPO_ROOT)/recon/eaclib/iocoord.c \
+    $(REPO_ROOT)/recon/eaclib/loadcall.c \
+    $(REPO_ROOT)/recon/eaclib/loadfat.c \
+    $(REPO_ROOT)/recon/eaclib/lock.c \
+    $(REPO_ROOT)/recon/eaclib/memman.c \
+    $(REPO_ROOT)/recon/eaclib/resize.c \
+    $(REPO_ROOT)/recon/eaclib/savegp.c \
+    $(REPO_ROOT)/recon/eaclib/seekmsec.c \
+    $(REPO_ROOT)/recon/eaclib/stricmp.c \
+    $(REPO_ROOT)/recon/eaclib/systask.c \
+    $(REPO_ROOT)/recon/eaclib/textcrnt.c \
+    $(REPO_ROOT)/recon/eaclib/timer.c \
+    $(REPO_ROOT)/recon/eaclib/validmem.c \
+    $(REPO_ROOT)/recon/eaclib/vars.c
+
+C_SHIM_SRCS := \
+    $(REPO_ROOT)/port/shim/sigfix.c \
+    $(REPO_ROOT)/port/shim/hw_stub.c \
+    $(REPO_ROOT)/port/shim/gccrt.c \
+    $(REPO_ROOT)/port/shim/ddx_posix.c \
+    $(REPO_ROOT)/port/shim/tasker_fiber.c \
+    $(REPO_ROOT)/port/shim/asm/gte_emu.c \
+    $(REPO_ROOT)/port/shim/asm/gte.c \
+    $(REPO_ROOT)/port/shim/asm/ablock.c \
+    $(REPO_ROOT)/port/shim/asm/crunch.c \
+    $(REPO_ROOT)/port/shim/asm/eaclib_asm.c \
+    $(REPO_ROOT)/port/shim/asm/misc.c \
+    $(REPO_ROOT)/port/shim/asm/textab.c
+
+ASM_SHIM_SRCS := $(REPO_ROOT)/port/shim/tasker_arm9.S
+
+PLAT_NDS_SRCS := \
+    $(REPO_ROOT)/platform/nds/source/nds_main.c \
+    $(REPO_ROOT)/platform/nds/source/nds_gpu.c
+
+PLAT_C_SRCS := \
+    $(REPO_ROOT)/platform/nds/source/nds_psyq.c \
+    $(REPO_ROOT)/platform/vcd/vcd.c \
+    $(REPO_ROOT)/platform/vcd/alias.c \
+    $(REPO_ROOT)/platform/hostfs.c \
+    $(REPO_ROOT)/platform/memcard_host.c \
+    $(REPO_ROOT)/platform/nds_font.c \
+    $(REPO_ROOT)/platform/settings.c \
+    $(REPO_ROOT)/platform/dbg.c
+
+PLAT_INCLUDES := -I$(REPO_ROOT)/platform \
+                 -I$(REPO_ROOT)/platform/vcd \
+                 -I$(REPO_ROOT)/port/shim \
+                 -I$(REPO_ROOT)/third_party/PsyCross/include \
+                 -I$(REPO_ROOT)/third_party/PsyCross/include/psx
+
+NDS_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) -I$(BLOCKSDS)/libs/libnds/include \
+              -std=gnu11 -O2 -Wall -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs
+
+PLAT_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(PLAT_INCLUDES) \
+               -std=gnu11 -fno-short-enums -Dstatic_assert=_Static_assert -O2 -Wall -Wno-unused-function
+
+CPP_OBJS := $(patsubst $(REPO_ROOT)/%.cpp,$(OBJ_DIR)/%.cpp.o,$(CPP_SRCS))
+C_RECON_OBJS := $(patsubst $(REPO_ROOT)/%.c,$(OBJ_DIR)/%.c.o,$(C_RECON_SRCS))
+C_SHIM_OBJS := $(patsubst $(REPO_ROOT)/%.c,$(OBJ_DIR)/%.c.o,$(C_SHIM_SRCS))
+ASM_SHIM_OBJS := $(patsubst $(REPO_ROOT)/%.S,$(OBJ_DIR)/%.S.o,$(ASM_SHIM_SRCS))
+PLAT_NDS_OBJS := $(patsubst $(REPO_ROOT)/%.c,$(OBJ_DIR)/%.c.o,$(PLAT_NDS_SRCS))
+PLAT_C_OBJS := $(patsubst $(REPO_ROOT)/%.c,$(OBJ_DIR)/%.c.o,$(PLAT_C_SRCS))
+PLAT_OBJS := $(PLAT_NDS_OBJS) $(PLAT_C_OBJS)
+
+LIB_CPP := $(BUILD_DIR)/libdiablo_game_cpp.a
+LIB_C   := $(BUILD_DIR)/libdiablo_game_c.a
+ELF     := $(BUILD_DIR)/diablo_nds.elf
+MAP     := $(BUILD_DIR)/diablo_nds.map
+ROM     := $(BUILD_DIR)/diablo_nds.nds
+ARM7ELF := $(BLOCKSDS)/sys/arm7/main_core/arm7_maxmod.elf
+NDSTOOL := $(BLOCKSDS)/tools/ndstool/ndstool
+ICON    := $(BLOCKSDS)/sys/icon.gif
+
+LDFLAGS := $(THUMB_FLAGS) -L$(BLOCKSDS)/libs/libnds/lib \
+           -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs \
+           -Wl,-Map,$(MAP) -Wl,--gc-sections -Wl,--no-enum-size-warning -Wl,-u,_exit,-u,gettimeofday \
+           -Wl,--start-group $(PLAT_OBJS) $(LIB_CPP) $(LIB_C) -lnds9 -lstdc++ -lc -Wl,--end-group
+
+.PHONY: all libs rom clean
+
+all: rom
+
+libs: $(LIB_CPP) $(LIB_C)
+	@echo "=== libdiablo_game_cpp.a ==="
+	@$(SIZE) --totals $(LIB_CPP) | tail -n 5
+	@echo "=== libdiablo_game_c.a ==="
+	@$(SIZE) --totals $(LIB_C) | tail -n 5
+
+rom: $(ROM)
+	@$(SIZE) $(ELF)
+	@grep -E '\b__end__\b' $(MAP) | head -n 3
+
+$(ROM): $(ELF)
+	$(NDSTOOL) -c $@ -7 $(ARM7ELF) -9 $(ELF) -b $(ICON) "DIABLO PSX;NDS Port (M1B);diablo-psx-port"
+
+$(ELF): $(PLAT_OBJS) $(LIB_CPP) $(LIB_C)
+	$(CXX) -o $@ $(LDFLAGS)
+
+$(LIB_CPP): $(CPP_OBJS)
+	@mkdir -p $(dir $@)
+	$(AR) rcs $@ $^
+
+$(LIB_C): $(C_RECON_OBJS) $(C_SHIM_OBJS) $(ASM_SHIM_OBJS)
+	@mkdir -p $(dir $@)
+	$(AR) rcs $@ $^
+
+$(OBJ_DIR)/%.cpp.o: $(REPO_ROOT)/%.cpp
+	@mkdir -p $(dir $@)
+	$(CXX) $(CXXFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/recon/%.c.o: $(REPO_ROOT)/recon/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(RECON_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/port/%.c.o: $(REPO_ROOT)/port/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(SHIM_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/platform/nds/source/nds_main.c.o: $(REPO_ROOT)/platform/nds/source/nds_main.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/platform/nds/source/nds_gpu.c.o: $(REPO_ROOT)/platform/nds/source/nds_gpu.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/platform/%.c.o: $(REPO_ROOT)/platform/%.c
+	@mkdir -p $(dir $@)
+	$(CC) $(PLAT_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/%.S.o: $(REPO_ROOT)/%.S
+	@mkdir -p $(dir $@)
+	$(AS) $(ASMFLAGS) -c $< -o $@
+
+clean:
+	rm -rf $(OBJ_DIR) $(LIB_CPP) $(LIB_C) $(ELF) $(MAP) $(ROM)
