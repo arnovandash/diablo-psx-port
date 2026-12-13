@@ -376,6 +376,11 @@ void DrawQText(void)
         ClipRect.w = 0x118;
         ClipRect.h = 0x91;
     }
+#ifdef DIABLO_PORT
+    /* Leave a 4px margin above the bottom border (matching the 4px top margin
+     * 0x18 - 0x14) so scrolling text emerges cleanly inside the frame. */
+    ClipRect.h -= 4;
+#endif
     textot = CBlocks::GetOverlayOtBase();
     OldDOt = QBack.SetOTpos(textot - 1);
     OldOt = MediumFont.SetOTpos(textot);
