@@ -475,6 +475,9 @@ void PrintStoreItem(const struct ItemStruct *x, int l, char iclr)
 
 
 
+#ifdef DIABLO_PORT
+            { int sl = strlen(sstr); while (sl > 0 && sstr[sl - 1] == ' ') sstr[--sl] = 0; }
+#endif
             strcat(sstr, ", ");
 
 

@@ -3001,6 +3001,12 @@ void PrintItemPower(char plidx, const ItemStruct *x)
     switch (plidx) {
     case 0:
     case 1:
+#ifdef DIABLO_PORT
+        if (strchr(GetStr(0xAB), '%')) {
+            sprintf(tempstr, GetStr(0xAB), x->_iPLToHit);
+            break;
+        }
+#endif
         strcpy(tempstr, GetStr(0xAB));
         tstr += strlen(tempstr);
         sprintf(tstr, "%+i%%", x->_iPLToHit);
