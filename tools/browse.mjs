@@ -17,7 +17,7 @@ let tabs;
 for (let i = 0; i < 40; i++) { try { tabs = await (await fetch(`http://127.0.0.1:${port}/json/new?${url}`, { method: 'PUT' })).json(); break; } catch { await sleep(250); } }
 const ws = new WebSocket(tabs.webSocketDebuggerUrl);
 await new Promise(r => ws.onopen = r);
-let id = 0; const pend = {};
+let id = 0; const pend = {}; let scN = 0;
 const log = fs.createWriteStream(`${outdir}/console.log`);
 const t0 = Date.now();
 ws.onmessage = e => {
@@ -25,6 +25,11 @@ ws.onmessage = e => {
   if (m.id && pend[m.id]) pend[m.id](m.result);
   else if (m.method === 'Runtime.consoleAPICalled')
     log.write(`[${((Date.now() - t0) / 1000).toFixed(1)}] ${m.params.type}: ${m.params.args.map(a => a.value ?? a.description ?? '').join(' ')}\n`);
+  else if (m.method === 'Page.screencastFrame' && process.env.SCREENCAST) {
+    // SCREENCAST=<dir> saves every composited frame the browser produces (what the user sees) as <dir>/<n>_<ms>.jpg
+    fs.writeFileSync(`${process.env.SCREENCAST}/${String(scN++).padStart(6, '0')}_${Math.round(m.params.metadata.timestamp * 1000)}.jpg`, Buffer.from(m.params.data, 'base64'));
+    send('Page.screencastFrameAck', { sessionId: m.params.sessionId });
+  }
   else if (m.method === 'Debugger.paused') {
     log.write(`[${((Date.now() - t0) / 1000).toFixed(1)}] PAUSED STACK:\n` + m.params.callFrames.map(f => `    ${f.functionName || '?'} ${f.url.split('/').pop()}:${f.location.lineNumber}`).join('\n') + '\n');
     send('Debugger.resume');
@@ -34,7 +39,9 @@ ws.onmessage = e => {
 };
 const send = (method, params = {}) => new Promise(r => { pend[++id] = r; ws.send(JSON.stringify({ id, method, params })); setTimeout(() => r(undefined), 15000); });
 await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+if (process.env.SCREENCAST) fs.mkdirSync(process.env.SCREENCAST, { recursive: true });
 await send('Runtime.enable'); await send('Page.enable'); await send('Debugger.enable');
+if (process.env.SCREENCAST) await send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
 const pauses = (process.env.PAUSE_AT || '').split(',').filter(Boolean).map(Number);
 for (const t of pauses) setTimeout(() => send('Debugger.pause'), t * 1000);
 // KEYS="t:Key[:holdMs],..." presses (default 250 ms hold) at t seconds, e.g. KEYS=6:Enter,9:c  (Enter=Start, c=Cross, arrows=dpad)

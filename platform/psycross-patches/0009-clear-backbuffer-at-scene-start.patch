@@ -1,0 +1,19 @@
+--- a/src/render/PsyX_render.cpp
++++ b/src/render/PsyX_render.cpp
+@@ -463,6 +463,16 @@
+ #endif
+ 	glClear(GL_DEPTH_BUFFER_BIT);
+ 	glClear(GL_STENCIL_BUFFER_BIT);
++
++	// Every scene is a whole new picture. The backbuffer is only cleared by the browser when it composites the canvas,
++	// and a scene can be drawn before that (frames catching up): texels that are black (transparent on the PSX) then
++	// leave the previous scene showing, and additive sprites (the title flames) are added on top of themselves.
++	if (!g_PreviousOffscreenState)
++	{
++		GR_SetScissorState(0);
++		glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
++		glClear(GL_COLOR_BUFFER_BIT);
++	}
+ #endif
+ 
+ 	GR_UpdateVRAM();

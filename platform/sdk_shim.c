@@ -192,7 +192,12 @@ EM_JS(void, present_probe, (int draws, int dispx, int drawx), {
   x.drawImage(c, 50, 230, 130, 170, 0, 0, 130, 170);
   var d = x.getImageData(0, 0, 130, 170).data, t = 0;
   for (var i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2];
-  (Module._pl = Module._pl || []).push([Math.round(performance.now() - Module._ppt), Math.round(t / (d.length / 4) / 3 * 10) / 10, draws, dispx, drawx]);
+  var v = Math.round(t / (d.length / 4) / 3 * 10) / 10;
+  (Module._pl = Module._pl || []).push([Math.round(performance.now() - Module._ppt), v, draws, dispx, drawx]);
+  /* flash detector: a steady picture (title flames) that suddenly shows a frame much brighter than the running average */
+  Module._steady = (Module._avg > 17) ? (Module._steady | 0) + 1 : 0;
+  if (Module._steady > 120 && v > Module._avg * 1.6) { Module.flashes = (Module.flashes | 0) + 1; console.log('[flash] frame brightness ' + v + ' (avg ' + Math.round(Module._avg) + ')'); }
+  Module._avg = Module._avg ? Module._avg * 0.9 + v * 0.1 : v;
   if (Module._pl.length >= 120) { console.log('[probe] ' + JSON.stringify(Module._pl)); Module._pl = []; }
 });
 #endif
