@@ -276,7 +276,9 @@ void PrintTorchStick(int x, int y, int f, int OtPos)
 static POLY_FT4 *PrintOBJ_TORCHL(ObjectStruct *OStr, int ScrX, int ScrY, TextDat *ObjDat, int OtPos)
 {
     POLY_FT4 *Ft4 = NULL;
+#ifndef DIABLO_PORT   /* retail writes through a NULL primitive (harmless low RAM on the PSX), a trap on wasm */
     Ft4->code = (Ft4->code | 2) & ~1;
+#endif
     PrintTorchStick(ScrX, ScrY, 3, OtPos);
     PrintOBJ_FIRE(ScrX - 6, ScrY - 34, OtPos);
     DrawLightSpark(ScrX - 5, ScrY - 37, OtPos);
@@ -287,7 +289,9 @@ static POLY_FT4 *PrintOBJ_TORCHL(ObjectStruct *OStr, int ScrX, int ScrY, TextDat
 static POLY_FT4 *PrintOBJ_TORCHR(ObjectStruct *OStr, int ScrX, int ScrY, TextDat *ObjDat, int OtPos)
 {
     POLY_FT4 *Ft4 = NULL;
+#ifndef DIABLO_PORT   /* retail writes through a NULL primitive (harmless low RAM on the PSX), a trap on wasm */
     Ft4->code = (Ft4->code | 2) & ~1;
+#endif
     PrintTorchStick(ScrX, ScrY, 2, OtPos);
     PrintOBJ_FIRE(ScrX - 1, ScrY - 36, OtPos);
     DrawLightSpark(ScrX, ScrY - 37, OtPos);
@@ -299,7 +303,9 @@ static POLY_FT4 *PrintOBJ_TORCHL2(ObjectStruct *OStr, int ScrX, int ScrY, TextDa
 {
     POLY_FT4 *Ft4 = NULL;
     OtPos += 7;
+#ifndef DIABLO_PORT   /* retail writes through a NULL primitive (harmless low RAM on the PSX), a trap on wasm */
     Ft4->code = (Ft4->code | 2) & ~1;
+#endif
     PrintTorchStick(ScrX, ScrY, 0, OtPos);
     PrintOBJ_FIRE(ScrX + 8, ScrY - 34, OtPos);
     DrawLightSpark(ScrX + 8, ScrY - 30, OtPos);
@@ -311,7 +317,9 @@ static POLY_FT4 *PrintOBJ_TORCHR2(ObjectStruct *OStr, int ScrX, int ScrY, TextDa
 {
     POLY_FT4 *Ft4 = NULL;
     OtPos += 7;
+#ifndef DIABLO_PORT   /* retail writes through a NULL primitive (harmless low RAM on the PSX), a trap on wasm */
     Ft4->code = (Ft4->code | 2) & ~1;
+#endif
     PrintTorchStick(ScrX, ScrY, 1, OtPos);
     PrintOBJ_FIRE(ScrX - 5, ScrY - 34, OtPos);
     DrawLightSpark(ScrX - 5, ScrY - 32, OtPos);
