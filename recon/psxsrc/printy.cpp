@@ -6,6 +6,15 @@
  * _GLOBAL__I_WHITER (WHITER = first explicitly-initialised public global). */
 #include "psxsrc/printy.h"
 #include "psxsrc/block.h"
+#ifdef DIABLO_PORT
+#include "psxsrc/primpool.h"
+extern "C" {
+extern int port_nds_font;
+int nds_font_handles(unsigned char c);
+int nds_font_char_width(unsigned char c);
+void nds_font_fill_ft4(POLY_FT4 *ft4, int Cx, int Cy, unsigned char c, unsigned char R, unsigned char G, unsigned char B);
+}
+#endif
 
 /* TU-local declarations */
 enum LANG_TYPE { LANG_NONE = 5, LANG_JAP = 4, LANG_SWEDISH = 3, LANG_GERMAN = 2, LANG_FRENCH = 1, LANG_ENGLISH = 0 };
@@ -131,6 +140,20 @@ int CFont::PrintChar(unsigned short Cx, unsigned short Cy, unsigned char C, unsi
 {
     int Cw;
 
+#ifdef DIABLO_PORT
+    if (port_nds_font && this == &MediumFont && nds_font_handles(C)) {
+        int frm = GetCharFrameNum(C);
+        if (frm < 0x73 || frm > 0x7A) {
+            Cw = nds_font_char_width(C);
+            if (C != ' ' && Cw > 0) {
+                PRIM_GetPrim(&CharFt4);
+                nds_font_fill_ft4(CharFt4, Cx, Cy, C, R, G, B);
+                addPrim(ThisOt + PrintyOTpos + 1, CharFt4);
+            }
+            return Cw;
+        }
+    }
+#endif
     if (C == 0xFF)
         return 0;
     if (!IsDefined(C) && C != '\n')
@@ -526,6 +549,13 @@ int CFont::SetOTpos(int OT)
 /* @0x8008ABAC PRINTY.CPP:1246 */
 int CFont::GetCharWidth(unsigned char ch)
 {
+#ifdef DIABLO_PORT
+    if (port_nds_font && this == &MediumFont && nds_font_handles(ch)) {
+        int frm = GetCharFrameNum(ch);
+        if (frm < 0x73 || frm > 0x7A)
+            return nds_font_char_width(ch);
+    }
+#endif
     if (ch & 0x80)
         return 12;
     if (ch == 0xFF)

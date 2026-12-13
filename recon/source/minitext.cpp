@@ -341,6 +341,9 @@ int mytx = 32;
 int myty = 32;
 int TextWait = 200;
 
+#ifdef DIABLO_PORT
+extern "C" int port_nds_font;
+#endif
 void DrawQText(void)
 {
     char *p;
@@ -358,6 +361,11 @@ void DrawQText(void)
     int OldDOt;
     int OldOt;
     int TextYSize;
+#ifdef DIABLO_PORT
+    int maxw = port_nds_font ? 0xF8 : 0x118;
+#else
+    const int maxw = 0x118;
+#endif
 
     memset(tempstr, 0, 0x100);
     if (FeFlag == 0) {
@@ -410,8 +418,8 @@ void DrawQText(void)
                 LetterCount++;
             }
             t++;
-        } while (l < 0x118);
-        if (l >= 0x118 && SpacePtr != NULL) {
+        } while (l < maxw);
+        if (l >= maxw && SpacePtr != NULL) {
             p = SpacePtr;
             t -= LetterCount;
             t -= KanjiCount;

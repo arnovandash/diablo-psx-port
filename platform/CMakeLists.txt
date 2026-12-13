@@ -10,6 +10,7 @@ add_executable(diablo_game
   sdk_shim.c
   hostfs.c
   memcard_host.c
+  nds_font.c
   settings.c
   dbg.c)
 target_include_directories(diablo_game PRIVATE ${CMAKE_SOURCE_DIR}/port/shim vcd)
