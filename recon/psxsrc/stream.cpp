@@ -193,6 +193,12 @@ void STR_AsyncWeeTASK(TASK *);
 void STR_AsyncTASK(TASK *);
 void STR_StreamMainTask(SFXHDR *, char);
 
+#ifdef DIABLO_PORT
+extern "C" int PsyX_SPUAL_GetPlayedBytes(int idx);
+extern "C" int PsyX_SPUAL_IsVoiceEnded(int idx);
+static int port_spu_base[2];
+#endif
+
 /* ---- TU data ---- */
 SFXHDR SFXTab[2] = { { 0 } };            /* @0x800B9BE0 (.data) */
 unsigned long STR_Buffer[18432] = { 0 }; /* @0x800B9CE8 (.data) */
@@ -547,6 +553,10 @@ void STR_PlaySFX(SFXHDR *sfh)
     voice_attr.ar = 0;
     voice_attr.dr = 0;
     voice_attr.sr = 0;
+#ifdef DIABLO_PORT
+    if ((unsigned)sfh->voice < 2)
+        port_spu_base[sfh->voice] = sfh->SPU_pos;
+#endif
     SpuSetKeyOnWithAttr(&voice_attr);
 }
 
@@ -825,7 +835,18 @@ void STR_AsyncWeeTASK(TASK *T)
                 }
                 STR_DMAControl(sfh);
                 if (sfh->playing) {
+#ifdef DIABLO_PORT
+                    if ((unsigned)sfh->voice < 2) {
+                        if (PsyX_SPUAL_IsVoiceEnded(sfh->voice))
+                            sfh->SPU_pos = sfh->stream_pos;
+                        else
+                            sfh->SPU_pos = port_spu_base[sfh->voice] + PsyX_SPUAL_GetPlayedBytes(sfh->voice);
+                    } else {
+                        sfh->SPU_pos += sfh->spu_rate * framediff;
+                    }
+#else
                     sfh->SPU_pos += sfh->spu_rate * framediff;
+#endif
                     sfh->SPU_frame += framediff;
                     sfh->SPU_sec_num = sfh->SPU_pos / 0x2F80;
                     sfh->SPU_sec = sfh->SPU_sec_num % 3;
@@ -902,6 +923,9 @@ void STR_AsyncTASK(TASK *T)
                 }
             }
             if (latency < 0x2F80 && sfh->playing && !sfh->stream_ending) {
+#ifdef DIABLO_PORT
+                STR_Debug(sfh, "STALL latency=%d stream_pos=%d SPU_pos=%d stall=%d tick=%d", latency, sfh->stream_pos, sfh->SPU_pos, sfh->stream_stall, (int)VID_GetTick());
+#endif
                 if (sfh->stream_stall == 1) {
                     sfh->s_volume = sfh->volume;
                     sfh->volume = 0;
@@ -929,7 +953,18 @@ void STR_AsyncTASK(TASK *T)
                 }
                 STR_DMAControl(sfh);
                 if (sfh->playing) {
+#ifdef DIABLO_PORT
+                    if ((unsigned)sfh->voice < 2) {
+                        if (PsyX_SPUAL_IsVoiceEnded(sfh->voice))
+                            sfh->SPU_pos = sfh->stream_pos;
+                        else
+                            sfh->SPU_pos = port_spu_base[sfh->voice] + PsyX_SPUAL_GetPlayedBytes(sfh->voice);
+                    } else {
+                        sfh->SPU_pos += sfh->spu_rate * framediff;
+                    }
+#else
                     sfh->SPU_pos += sfh->spu_rate * framediff;
+#endif
                     sfh->SPU_frame += framediff;
                     sfh->SPU_sec_num = sfh->SPU_pos / 0x2F80;
                     sfh->SPU_sec = sfh->SPU_sec_num % 3;

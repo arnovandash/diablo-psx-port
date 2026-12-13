@@ -1,0 +1,78 @@
+--- a/src/audio/PsyX_SPUAL.cpp
++++ b/src/audio/PsyX_SPUAL.cpp
+@@ -94,6 +94,8 @@
+ 
+ 	ALuint bufs[SPU_VOICE_BUFS];
+ 	ALuint freeBufs[SPU_VOICE_BUFS];
++	int bufBytes[SPU_VOICE_BUFS];
++	int playedBytes;
+ 	int numFree;
+ 	int active;				// keyed on and not yet played out
+ 	int ended;				// the decoder met the end of the sample
+@@ -776,6 +778,20 @@
+ 	s_spuTraceMask = (int)voice_mask;
+ }
+ 
++extern "C" int PsyX_SPUAL_GetPlayedBytes(int idx)
++{
++	if (idx < 0 || idx >= s_spuVoiceCount)
++		return 0;
++	return g_SpuVoices[idx].playedBytes;
++}
++
++extern "C" int PsyX_SPUAL_IsVoiceEnded(int idx)
++{
++	if (idx < 0 || idx >= s_spuVoiceCount)
++		return 0;
++	return !g_SpuVoices[idx].active && g_SpuVoices[idx].ended;
++}
++
+ #define SPU_TRACE(i, ...) do { if (s_spuTraceMask & (1 << (i))) { printf("[spu] v%d ", (i)); printf(__VA_ARGS__); printf("\n"); } } while (0)
+ 
+ 
+@@ -871,7 +887,20 @@
+ 
+ 	alGetSourcei(voice->alSource, AL_BUFFERS_PROCESSED, &processed);
+ 	while (processed-- > 0)
+-		alSourceUnqueueBuffers(voice->alSource, 1, &voice->freeBufs[voice->numFree++]);
++	{
++		ALuint b = 0;
++		alSourceUnqueueBuffers(voice->alSource, 1, &b);
++		for (int k = 0; k < SPU_VOICE_BUFS; k++)
++		{
++			if (voice->bufs[k] == b)
++			{
++				voice->playedBytes += voice->bufBytes[k];
++				voice->bufBytes[k] = 0;
++				break;
++			}
++		}
++		voice->freeBufs[voice->numFree++] = b;
++	}
+ 
+ 	alGetSourcei(voice->alSource, AL_BUFFERS_QUEUED, &queued);
+ 
+@@ -894,6 +923,14 @@
+ 			break;
+ 
+ 		ALuint buffer = voice->freeBufs[--voice->numFree];
++		for (int k = 0; k < SPU_VOICE_BUFS; k++)
++		{
++			if (voice->bufs[k] == buffer)
++			{
++				voice->bufBytes[k] = (count / 28) * 16;
++				break;
++			}
++		}
+ 		alBufferData(buffer, AL_FORMAT_MONO16, waveBuffer, count * sizeof(short), 44100);
+ 		alSourceQueueBuffers(voice->alSource, 1, &buffer);
+ 		queued++;
+@@ -932,6 +969,8 @@
+ 	alSourceStop(voice->alSource);
+ 	alSourcei(voice->alSource, AL_BUFFER, 0);	// takes all of them out
+ 	memcpy(voice->freeBufs, voice->bufs, sizeof(voice->bufs));
++	memset(voice->bufBytes, 0, sizeof(voice->bufBytes));
++	voice->playedBytes = 0;
+ 	voice->numFree = SPU_VOICE_BUFS;
+ 
+ 	voice->decPos = voice->attr.addr & ~0xF;
