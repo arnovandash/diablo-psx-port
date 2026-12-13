@@ -112,7 +112,9 @@ struct OMENULIST {   /* sizeof 8 */
 };
 
 extern "C" {
+#ifndef DIABLO_PORT
 void *memset(void *s, int c, unsigned long n);
+#endif
 int sprintf(char *buf, const char *fmt, ...);
 char *strcpy(char *dst, const char *src);
 }

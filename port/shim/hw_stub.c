@@ -6,6 +6,9 @@
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
 static double hw_now_ms(void) { return emscripten_get_now(); }
+#elif defined(__NDS__)
+extern unsigned int nds_platform_ms(void);
+static double hw_now_ms(void) { return (double)nds_platform_ms(); }
 #else
 #include <time.h>
 static double hw_now_ms(void)

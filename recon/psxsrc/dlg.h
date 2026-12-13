@@ -347,11 +347,15 @@ struct PlayerStruct {   /* sizeof 6632 */
 };
 
 extern "C" {
+#ifndef DIABLO_PORT
 void *memset(void *s, int c, unsigned long n);
+#endif
 int sprintf(char *buf, const char *fmt, ...);
 char *strcpy(char *dst, const char *src);
 char *strcat(char *dst, const char *src);
+#ifndef DIABLO_PORT
 char *strncat(char *dst, const char *src, unsigned long n);
+#endif
 int strcmp(const char *a, const char *b);
 }
 

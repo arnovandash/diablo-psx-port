@@ -1513,12 +1513,14 @@ void SetLoadedVolumes(void)
 
 void GetVolumes(void)
 {
+#ifndef DIABLO_PORT
     union {
         struct {
             unsigned int : 32;
             unsigned int : 32;
         };
     };
+#endif
 
     SetLoadedVolumes();
     for (int i = 0; i < 10; i++) {

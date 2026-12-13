@@ -6,7 +6,9 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#ifndef DIABLO_PORT
 void *memset(void *s, int c, unsigned long n);
+#endif
 int abs(int v);
 #ifdef __cplusplus
 }

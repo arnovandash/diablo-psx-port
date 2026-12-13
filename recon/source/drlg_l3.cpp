@@ -47,7 +47,9 @@ static void DRLG_L3Pass3(void);   /* @0x8014D238 DRLG_L3.CPP:2081 */
  * .DRLG_L3_text stream has DRLG_L3Pool's spawntable/poolsub constants before L3ConvTbl, and the SLD line stream
  * leaves no gap between functions large enough to hold them (docs/TOOLCHAIN.md, round 11). */
 
+#ifndef DIABLO_PORT
 extern "C" void *memcpy(void *dst, const void *src, unsigned long n);
+#endif
 
 #define DMAXX 40
 #define DMAXY 40

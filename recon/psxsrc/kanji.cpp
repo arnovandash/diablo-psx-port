@@ -66,7 +66,9 @@ struct ALL_DECOMP_BUFFERS {   /* sizeof 12 */
 
 /* ---- externals ---- */
 extern "C" {
+#ifndef DIABLO_PORT
 void *memset(void *s, int c, unsigned long n);
+#endif
 int LoadImage2(RECT *rect, unsigned long *p);
 void TSK_Sleep(int Frames);
 TASK *TSK_AddTask(unsigned long Id, void (*Main)(), int StackSize, int DataSize);

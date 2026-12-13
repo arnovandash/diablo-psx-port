@@ -320,8 +320,12 @@ void psxcdromstopread(void)
 
 void Iasyncreadcallback(int intr, unsigned char *result)
 {
+#ifdef DIABLO_PORT
+    unsigned long header[3 + 0x46];
+#else
     unsigned long header[3];
     unsigned long tail[0x46];
+#endif
     unsigned int savedgp;
     int i;
 

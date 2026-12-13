@@ -1,12 +1,12 @@
-/* port/shim/tasker_fiber.c -- see tasker_fiber.h. Build with emcc and link with -sASYNCIFY. */
-#ifndef __EMSCRIPTEN__
-#error "tasker_fiber.c needs Emscripten fibers (emscripten/fiber.h)"
-#endif
-#include <emscripten/fiber.h>
+/* port/shim/tasker_fiber.c -- see tasker_fiber.h.
+ * Emscripten uses Asyncify fibers (emscripten/fiber.h); NDS uses ARM9 cooperative context switch (tasker_arm9.S). */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include "tasker_fiber.h"
+
+#if defined(__EMSCRIPTEN__)
+#include <emscripten/fiber.h>
 
 typedef struct TskFiber {
     emscripten_fiber_t fiber;
@@ -91,3 +91,62 @@ void TSKF_Free(TASK *T)
         fib_set(T, 0);
     }
 }
+
+#elif defined(__NDS__)
+
+extern void arm9_ctx_swap(uint32_t *from, uint32_t *to);
+extern void arm9_fiber_trampoline(void);
+
+static uint32_t sched_ctx[10];
+static int restart_pending;
+
+void TSKF_Init(TASK *T)
+{
+    memset(T->TskEnv, 0, sizeof T->TskEnv);
+}
+
+void TSKF_Start(TASK *T, TSKF_ENTRY entry)
+{
+    uintptr_t top = ((uintptr_t)T->Stack + T->StackSize) & ~(uintptr_t)7u;
+    uint32_t *ctx = (uint32_t *)T->TskEnv;
+
+    memset(ctx, 0, 12 * sizeof(uint32_t));
+    ctx[0] = (uint32_t)(uintptr_t)T;                       /* r4 = T */
+    ctx[1] = (uint32_t)(uintptr_t)entry;                   /* r5 = entry */
+    ctx[8] = (uint32_t)top;                                /* sp */
+    ctx[9] = (uint32_t)(uintptr_t)arm9_fiber_trampoline;   /* lr */
+    ctx[10] = (uint32_t)(uintptr_t)entry;                  /* saved entry for YieldRestart */
+}
+
+void TSKF_Run(TASK *T)
+{
+    uint32_t *ctx = (uint32_t *)T->TskEnv;
+    for (;;) {
+        arm9_ctx_swap(sched_ctx, ctx);
+        if (!restart_pending)
+            break;
+        restart_pending = 0;
+        TSKF_Start(T, (TSKF_ENTRY)(uintptr_t)ctx[10]);
+    }
+}
+
+void TSKF_Yield(TASK *T)
+{
+    arm9_ctx_swap((uint32_t *)T->TskEnv, sched_ctx);
+}
+
+void TSKF_YieldRestart(TASK *T)
+{
+    restart_pending = 1;
+    arm9_ctx_swap((uint32_t *)T->TskEnv, sched_ctx);
+    for (;;) {}
+}
+
+void TSKF_Free(TASK *T)
+{
+    memset(T->TskEnv, 0, sizeof T->TskEnv);
+}
+
+#else
+#error "tasker_fiber.c requires __EMSCRIPTEN__ or __NDS__"
+#endif
