@@ -305,7 +305,9 @@ void print_demo_task(TASK *T)
     demo_finish = 0;
     SetWalkStyle(0, old_val);
     RestoreDemoKeys(buff);
-    SetSpeed(speedstore);
+#ifndef DIABLO_PORT
+    SetSpeed(speedstore);   /* never assigned in the reconstruction (always 0 = normal); the port keeps the player's speed */
+#endif
     plr[0]._pInvincible = 0;
 }
 

@@ -516,7 +516,11 @@ void CreateLevel(int lvldir)
  * literal in .sdata (0x8011B7D8 / 0x8011B7DC); the rest carry no initialiser, so cc1plus emits them
  * at the end of the TU in this order (0x8011B7E0..0x8011B804). */
 int LastFrCount = -1;                 /* @0x8011B7D8 */
+#ifdef DIABLO_PORT
+enum GM_SPEEDS GameSpeed = GM_SPEED_FAST;   /* port: the game's own fast speed is the default; a loaded save or the menu overrides it */
+#else
 enum GM_SPEEDS GameSpeed = GM_SPEED_NORMAL;   /* @0x8011B7DC */
+#endif
 unsigned char svgamode;               /* @0x8011B7E0 */
 int MouseX;                           /* @0x8011B7E4 */
 int MouseY;                           /* @0x8011B7E8 */
