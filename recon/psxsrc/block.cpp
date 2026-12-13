@@ -254,8 +254,15 @@ CBlocks::CBlocks(int BgId, int ObjId, int ItemId, int Level, int List)
 {
     CursX = -1;
     CursY = -1;
+#ifdef DIABLO_PORT
+    /* Retail left a 1px CRT overscan inset (x=1, w=318), which truncates to
+     * 254/256px at 0.8x NDS scale and leaves a 2px black strip on the right edge. */
+    ClipRect.x = 0;
+    ClipRect.w = 0x140;
+#else
     ClipRect.x = 1;
     ClipRect.w = 0x13E;
+#endif
     RndX = 0;
     RndY = 0;
     IsTown = 0;
