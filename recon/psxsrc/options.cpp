@@ -121,6 +121,7 @@ extern OMENULIST MenuList[29];
 
 #define ENH_TITLE 0x7000
 #define ENH_FIRST 0x7001   /* option i has text id ENH_FIRST + i */
+#define ENH_BACK  0x70FF
 
 static char *OptStr(int id)
 {
@@ -132,6 +133,8 @@ static char *OptStr(int id)
     b = buf[n++ & 7];
     if (id == ENH_TITLE) {
         strcpy(b, "ENHANCEMENTS");
+    } else if (id == ENH_BACK) {
+        strcpy(b, "BACK");
     } else {
         EnhOption *o = &enh_opts[id - ENH_FIRST];
         if (o->steps == 2)
@@ -151,7 +154,7 @@ static void EnhSetup(void)
         EnhMenu[i + 1].y = i + 1; EnhMenu[i + 1].Text = ENH_FIRST + i; EnhMenu[i + 1].Just = (TXT_JUST)1;
         EnhMenu[i + 1].len = 0; EnhMenu[i + 1].var = 0; EnhMenu[i + 1].Link = -2;
     }
-    EnhMenu[ENH_COUNT + 1].y = ENH_COUNT + 2; EnhMenu[ENH_COUNT + 1].Text = 1274; EnhMenu[ENH_COUNT + 1].Just = (TXT_JUST)1;
+    EnhMenu[ENH_COUNT + 1].y = ENH_COUNT + 2; EnhMenu[ENH_COUNT + 1].Text = ENH_BACK; EnhMenu[ENH_COUNT + 1].Just = (TXT_JUST)1;
     EnhMenu[ENH_COUNT + 1].len = 0; EnhMenu[ENH_COUNT + 1].var = 0; EnhMenu[ENH_COUNT + 1].Link = 2;
     MenuList[28].w = 230;
     MenuList[28].h = (ENH_COUNT + 2) * 13 + 17 + 8;
