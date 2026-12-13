@@ -129,6 +129,7 @@ void PSX_IrqPoll(void)
 
 extern int DrawSync(int mode);
 void PSX_PresentIfPending(void);
+static int draws_since_present;
 extern int VSync(int mode);
 void PSX_SpinPoll(int site)
 {
@@ -156,6 +157,7 @@ extern void __real_DrawOTag(unsigned long *ot);
 void __wrap_DrawOTag(unsigned long *ot)
 {
     __real_DrawOTag(ot);
+    draws_since_present++;
     if (drawsync_callback) drawsync_callback();
 }
 
@@ -176,7 +178,27 @@ int __wrap_VSync(int mode)
 extern void PsyX_EndScene(void);
 static volatile int present_pending;
 extern void PsyX_UpdateInput(void);
-void PSX_PresentIfPending(void) { if (present_pending) { present_pending = 0; PsyX_UpdateInput();   /* the PSX BIOS pad driver samples once per vblank */ PsyX_EndScene(); } }
+#ifdef __EMSCRIPTEN__
+/* Debug probe (Module.presentProbe = 1): mean brightness of the left title flame region of every presented frame, with the
+ * number of DrawOTag calls since the previous present. Read in the same task as the GL draw, before compositing. */
+extern struct { short x, y, w, h; } activeDispEnv, activeDrawEnv;
+EM_JS(void, present_probe, (int draws, int dispx, int drawx), {
+  if (!Module.presentProbe) return;
+  var c = Module.canvas || document.getElementById('canvas');
+  if (!Module._pp) { Module._pp = document.createElement('canvas'); Module._pp.width = 130; Module._pp.height = 170; Module._ppn = 0; Module._ppt = performance.now(); }
+  var x = Module._pp.getContext('2d', { willReadFrequently: true });
+  x.drawImage(c, 50, 230, 130, 170, 0, 0, 130, 170);
+  var d = x.getImageData(0, 0, 130, 170).data, t = 0;
+  for (var i = 0; i < d.length; i += 4) t += d[i] + d[i + 1] + d[i + 2];
+  (Module._pl = Module._pl || []).push([Math.round(performance.now() - Module._ppt), Math.round(t / (d.length / 4) / 3 * 10) / 10, draws, dispx, drawx]);
+  if (Module._pl.length >= 120) { console.log('[probe] ' + JSON.stringify(Module._pl)); Module._pl = []; }
+});
+#endif
+void PSX_PresentIfPending(void) { if (present_pending) { present_pending = 0; PsyX_UpdateInput();   /* the PSX BIOS pad driver samples once per vblank */ PsyX_EndScene();
+#ifdef __EMSCRIPTEN__
+    present_probe(draws_since_present, activeDispEnv.x, activeDrawEnv.x);
+#endif
+    draws_since_present = 0; } }
 extern void *__real_PutDispEnv(void *env);
 void *__wrap_PutDispEnv(void *env)
 {
