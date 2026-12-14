@@ -30,9 +30,12 @@ static void ms_timer_isr(void)
     g_ms_ticks++;
 }
 
+extern void nds_gpu_vblank(void);
+
 static void vblank_isr(void)
 {
     g_vblanks++;
+    nds_gpu_vblank();
 }
 
 unsigned int nds_platform_ms(void)
@@ -81,6 +84,23 @@ unsigned short nds_platform_pad_bits(void)
     if (k & KEY_R)      p |= (1 << 3);  /* PADR1 */
     if (k & KEY_SELECT) p |= (1 << 8);  /* PADselect */
     if (k & KEY_START)  p |= (1 << 11); /* PADstart */
+    /* The DS has no L2/R2: the left third of the touch screen is L2, the right third R2
+     * (interim until the M3 touch UI draws real buttons). */
+    {
+        /* debug: a tap on the middle third dumps the next frame's primitives to boot.log */
+        extern volatile int nds_gpu_dump_request;
+        static int was_mid = 0;
+        int mid = 0;
+        if (k & KEY_TOUCH) {
+            touchPosition tp;
+            touchRead(&tp);
+            if (tp.px < 86)        p |= (1 << 0); /* PADL2 */
+            else if (tp.px >= 170) p |= (1 << 1); /* PADR2 */
+            else mid = 1;
+        }
+        if (mid && !was_mid) nds_gpu_dump_request = 1;
+        was_mid = mid;
+    }
     return p;
 }
 
@@ -106,11 +126,46 @@ void nds_debug_puts(const char *s)
     nds_boot_log(s);
 }
 
+/* Crash logger: registers plus words on the stack that look like code addresses (candidate
+ * return addresses), on screen and appended to boot.log, for addr2line against the ELF. */
+extern char __text_start[], __text_end[];
+static int looks_like_code(uint32_t v)
+{
+    uint32_t a = v & ~1u;
+    return a >= (uint32_t)(uintptr_t)__text_start && a < (uint32_t)(uintptr_t)__text_end;
+}
+
+static void crash_handler(void)
+{
+    static char buf[200];
+    const uint32_t *r = (const uint32_t *)exceptionRegisters;
+    const uint32_t *sp = (const uint32_t *)(uintptr_t)r[13];
+    int i, n = 0, len;
+    snprintf(buf, sizeof buf, "[crash] pc=%08lx lr=%08lx sp=%08lx r0=%08lx r1=%08lx r2=%08lx r3=%08lx",
+             (unsigned long)r[15], (unsigned long)r[14], (unsigned long)r[13],
+             (unsigned long)r[0], (unsigned long)r[1], (unsigned long)r[2], (unsigned long)r[3]);
+    printf("%s\n", buf);
+    nds_boot_log(buf);
+    len = snprintf(buf, sizeof buf, "[crash] stack:");
+    if ((uintptr_t)sp >= 0x02000000u && (uintptr_t)sp < 0x03000000u + 0x8000u) {
+        for (i = 0; i < 256 && n < 12; i++) {
+            if (looks_like_code(sp[i])) {
+                len += snprintf(buf + len, sizeof buf - (size_t)len, " %08lx", (unsigned long)sp[i]);
+                n++;
+            }
+        }
+    }
+    printf("%s\n", buf);
+    nds_boot_log(buf);
+    for (;;) { }
+}
+
 int main(void)
 {
     struct stat st;
 
     defaultExceptionHandler();
+    setExceptionHandler(crash_handler);
     lcdMainOnTop();
     videoSetModeSub(MODE_0_2D);
     vramSetBankH(VRAM_H_SUB_BG);

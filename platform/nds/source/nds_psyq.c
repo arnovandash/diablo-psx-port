@@ -27,6 +27,7 @@ extern unsigned short nds_platform_pad_bits(void);
 extern void nds_debug_puts(const char *s);
 extern void nds_gpu_load_image(int x, int y, int w, int h, const uint16_t *src);
 extern void nds_gpu_move_image(int sx, int sy, int w, int h, int dx, int dy);
+extern void nds_gpu_store_image(int x, int y, int w, int h, uint16_t *dst);
 extern void nds_gpu_clear_image(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b);
 extern void nds_gpu_draw_otag(uint32_t ot_addr);
 
@@ -410,19 +411,29 @@ void SetPolyFT4(POLY_FT4 *p) { setPolyFT4(p); }
 
 void SetDrawArea(DR_AREA *p, RECT16 *r)
 {
-    u_long rx, ry;
-    setlen(p, 1);
-    rx = (u_long)(r->x & 0x3ff);
-    ry = (u_long)(r->y & 0x1ff);
-    p->code[0] = 0xe3000000UL | (ry << 10) | rx;
-    p->code[1] = 0;
+    u_long x0 = (u_long)(r->x & 0x3ff), y0 = (u_long)(r->y & 0x1ff);
+    u_long x1 = (u_long)((r->x + r->w - 1) & 0x3ff), y1 = (u_long)((r->y + r->h - 1) & 0x1ff);
+    setlen(p, 2);
+    p->code[0] = 0xe3000000UL | (y0 << 10) | x0;
+    p->code[1] = 0xe4000000UL | (y1 << 10) | x1;
 }
 
+/* Packs tpage, texture window, draw area and offset like libgpu, so the GX walker can
+ * track clipping and the drawing offset. Background fill (isbg) is not encoded. */
 void SetDrawEnv(DR_ENV *dr_env, DRAWENV *env)
 {
-    (void)env;
+    u_long x0, y0, x1, y1;
     memset(dr_env, 0, sizeof(*dr_env));
-    setlen(dr_env, 15);
+    x0 = (u_long)(env->clip.x & 0x3ff);
+    y0 = (u_long)(env->clip.y & 0x1ff);
+    x1 = (u_long)((env->clip.x + env->clip.w - 1) & 0x3ff);
+    y1 = (u_long)((env->clip.y + env->clip.h - 1) & 0x1ff);
+    dr_env->code[0] = 0xe1000000UL | (env->tpage & 0x1ff) | ((u_long)(env->dtd & 1) << 9) | ((u_long)(env->dfe & 1) << 10);
+    dr_env->code[1] = 0xe2000000UL;
+    dr_env->code[2] = 0xe3000000UL | (y0 << 10) | x0;
+    dr_env->code[3] = 0xe4000000UL | (y1 << 10) | x1;
+    dr_env->code[4] = 0xe5000000UL | (((u_long)env->ofs[1] & 0x7ff) << 11) | ((u_long)env->ofs[0] & 0x7ff);
+    setlen(dr_env, 5);
 }
 
 void SetDrawLoad(DR_LOAD *p, RECT16 *r)
@@ -459,7 +470,11 @@ int MoveImage(RECT16 *rect, int x, int y)
     if (rect) nds_gpu_move_image(rect->x, rect->y, rect->w, rect->h, x, y);
     return 0;
 }
-int StoreImage(RECT16 *rect, u_long *p) { (void)rect; (void)p; return 0; }
+int StoreImage(RECT16 *rect, u_long *p)
+{
+    if (rect && p) nds_gpu_store_image(rect->x, rect->y, rect->w, rect->h, (uint16_t *)p);
+    return 0;
+}
 
 u_int DrawSyncCallback(void (*func)(void))
 {

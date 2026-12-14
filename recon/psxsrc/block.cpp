@@ -63,7 +63,9 @@ extern "C" unsigned char GAL_Unlock(long Handle);
 void MyRoutine(CBlocks &B, int x, int y);
 
 extern "C" void *SetSp(void *newsp);
-#ifdef DIABLO_PORT   /* the 24-bit pointer fields of the cache lists hold a wasm address (< 16 MiB), not a KSEG0 one */
+#if defined(DIABLO_PORT) && defined(__NDS__)   /* DS Main RAM is 0x02000000-0x023FFFFF: the 24-bit fields keep the offset */
+#define KSEG0_BITS 0x02000000
+#elif defined(DIABLO_PORT)   /* the 24-bit pointer fields of the cache lists hold a wasm address (< 16 MiB), not a KSEG0 one */
 #define KSEG0_BITS 0
 #else
 #define KSEG0_BITS 0x80000000

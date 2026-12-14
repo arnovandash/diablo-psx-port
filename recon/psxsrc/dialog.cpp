@@ -41,6 +41,9 @@ extern "C" void DBG_Error(char *Text, char *File, int Line);
 
 /* ---------------------------------------------------------------- externals ---- */
 extern "C" unsigned long GU_GetRnd(void);
+#ifdef DIABLO_PORT
+extern "C" int port_menu_trans;   /* platform/settings.c */
+#endif
 TextDat *GM_UseTexData(int Id);
 POLY_G4 *PRIM_GetNextPolyG4(void);
 POLY_FT4 *PRIM_GetNextPolyFt4(void);
@@ -310,6 +313,14 @@ POLY_GT4 *DialogPrint(int Frm, int X, int Y, int SW, int SH, int UW, int UH, int
             GT4->b3 = TrimCol(BACKB + G4);
         }
         GT4->tpage = Tp->tpage;
+#ifdef DIABLO_PORT
+        /* See-through menus: tag the stone background tiles semi + ABR 3. PS1 blending leaves
+         * them opaque (their texels carry no STP bit); the DS GX backend draws the tag translucent. */
+        if (port_menu_trans && DialogGBack == 1 && Frm == DialogBackGfx) {
+            setSemiTrans(GT4, 1);
+            GT4->tpage |= 0x60;
+        }
+#endif
         addPrim(ThisOt + MY_DialogOTpos, GT4);
     }
     return GT4;
