@@ -10,6 +10,18 @@ SDL2, OpenGL and OpenAL. We carry our changes to it as patches in `platform/psyc
 time, so the submodule itself stays at its upstream commit. The planned Nintendo DS build replaces PsyCross's
 render, audio, pad and CD layers with a DS backend.
 
+## Screenshots
+Nintendo DS build (`nds-port`) in melonDS, top screen at 2x.
+
+| | |
+|---|---|
+| ![Title menu](docs/screenshots/ds-title.png) | ![Tristram](docs/screenshots/ds-town.png) |
+| Title menu with the selection glows | Tristram at night |
+| ![Targeted NPC](docs/screenshots/ds-npc.png) | ![In-game menu](docs/screenshots/ds-menu.png) |
+| Griswold targeted: solid body, blended outline | See-through in-game menu |
+| ![Cathedral level 1](docs/screenshots/ds-dungeon.png) | |
+| Cathedral level 1 with an additive torch glow | |
+
 ## Layout
 - `third_party/psx_decomp/` - upstream decomp (submodule, read-only), pinned at 6c4094c.
 - `third_party/PsyCross/` - [PsyCross](https://github.com/OpenDriver2/PsyCross), the PsyQ SDK reimplementation (submodule, MIT); our patches live in `platform/psycross-patches/`.
@@ -53,5 +65,5 @@ tools/nds-docker.sh make -C platform/nds rom -j8          # outputs build-nds/di
 ```
 Stage extracted disc files from `build-web/game/stage/` into `build-nds/sdroot/diablo/` and point melonDS's DLDI SD folder sync at `build-nds/sdroot/`.
 
-- **Status:** Boots through the front-end menus and enters walkable Tristram at ~60 fps in melonDS on bare 4 MB Main RAM.
-- **WIP:** Title/menu/Tristram texture cache & palette polish, bottom-screen touch UI (including L2/R2 touch buttons), and ARM7 ADPCM audio streaming.
+- **Status:** Playable in melonDS on bare 4 MB Main RAM: front end, Tristram and the dungeon at ~60 fps, with additive glows, see-through menus, target outlines and gamma.
+- **WIP:** ARM7 audio (no sound yet), bottom-screen touch UI (including L2/R2 touch buttons), FMV.
