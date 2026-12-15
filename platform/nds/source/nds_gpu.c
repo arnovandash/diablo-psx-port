@@ -32,6 +32,37 @@ static uint16_t *vram_pages[VRAM_NPAGES];
 #define N_BANDS       (PAGE_H / BAND_ROWS)
 static uint32_t  band_gen[VRAM_NPAGES][N_BANDS];
 static uint16_t  clut_row_gen[512];
+
+/* Gamma (Enhancements menu): applied to 5-bit colour channels where colours reach the DS, i.e.
+ * palettes on upload, untextured vertex colours and the baked additive texels. out =
+ * 31 * (in / 31) ^ (1 / g), as the browser build's filter does. */
+static const uint8_t gamma_tables[6][32] = {
+    {0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18, 19, 20, 22, 23, 24, 25, 27, 28, 30, 31},
+    {0, 1, 1, 2, 3, 4, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 21, 22, 23, 24, 25, 26, 28, 29, 30, 31},
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31},
+    {0, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 27, 28, 29, 30, 31},
+    {0, 2, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 20, 21, 22, 23, 24, 25, 25, 26, 27, 28, 29, 29, 30, 31},
+    {0, 3, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 16, 17, 18, 19, 20, 21, 22, 22, 23, 24, 25, 25, 26, 27, 28, 28, 29, 30, 30, 31},
+};
+static const uint8_t *gam = gamma_tables[2];
+static int gam_on = 0;
+
+static inline uint16_t gam15(uint16_t c)
+{
+    if (!gam_on) return c;
+    return (uint16_t)((c & 0x8000) | gam[c & 31] | (gam[(c >> 5) & 31] << 5) | (gam[(c >> 10) & 31] << 10));
+}
+
+/* step: index into the settings gamma values (2 = 1.0). Palettes re-upload on their next use. */
+void nds_gpu_set_gamma(int step)
+{
+    int i;
+    if (step < 0 || step > 5) step = 2;
+    if (gam == gamma_tables[step]) return;
+    gam = gamma_tables[step];
+    gam_on = step != 2;
+    for (i = 0; i < 512; i++) clut_row_gen[i]++;
+}
 static uint32_t  pages_alloced = 0;
 static uint32_t  oom_logged = 0;
 static uint32_t  frame_load_images = 0;
@@ -613,7 +644,7 @@ static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
     const uint16_t *p2 = tp8 ? vram_pages[key_page(key, 1)] : NULL;
     uint8_t lut[256];
     n = tp8 ? 256 : 16;
-    for (u = 0; u < n; u++) lut[u] = add_texel(shadow_read_u16(cx + u, cy));
+    for (u = 0; u < n; u++) lut[u] = add_texel(gam15(shadow_read_u16(cx + u, cy)));
     for (row = 0; row < h; row++) {
         int vr = ((v0 + row) & 255) * PAGE_W;
         for (u = 0; u < W; u += 2) {
@@ -740,7 +771,7 @@ static void pal_queue(int idx, const PalSlot *ps)
     queue_bytes += (uint32_t)n * 2u;
     if (stage_used + (uint32_t)n * 2u <= STAGE_BYTES) {
         uint16_t *d = (uint16_t *)((uint8_t *)stage_buf + stage_used);
-        for (i = 0; i < n; i++) d[i] = shadow_read_u16(cx + i, cy);
+        for (i = 0; i < n; i++) d[i] = gam15(shadow_read_u16(cx + i, cy));
         pal_upq_stage[n_pal_upq] = (int32_t)stage_used;
         stage_used += (uint32_t)n * 2u;
     }
@@ -824,7 +855,7 @@ static void pal_upload(int idx, int32_t stage_off)
     volatile uint16_t *dst = (volatile uint16_t *)(0x06880000u + off);
     /* Runs in the VBlank IRQ on the interrupted task's (small) stack: no local buffers. */
     if (stage_off >= 0) vram_copy_u16(dst, (const uint16_t *)((const uint8_t *)stage_buf + stage_off), n);
-    else for (i = 0; i < n; i++) dst[i] = shadow_read_u16(cx + i, cy);
+    else for (i = 0; i < n; i++) dst[i] = gam15(shadow_read_u16(cx + i, cy));
     frame_pal_uploads++;
 }
 
@@ -950,9 +981,9 @@ void nds_gpu_init(void)
 /* ---------------------------------------------------------------------------------------- OT Walker */
 static inline uint32_t ps1_untex_color(uint32_t rgb0)
 {
-    uint32_t r = (rgb0 & 0xff) >> 3;
-    uint32_t g = ((rgb0 >> 8) & 0xff) >> 3;
-    uint32_t b = ((rgb0 >> 16) & 0xff) >> 3;
+    uint32_t r = gam[(rgb0 & 0xff) >> 3];
+    uint32_t g = gam[((rgb0 >> 8) & 0xff) >> 3];
+    uint32_t b = gam[((rgb0 >> 16) & 0xff) >> 3];
     return RGB15(r, g, b);
 }
 

@@ -102,7 +102,6 @@ extern int port_enh_run_in_town;
 extern int port_gamma_step;
 extern int port_btn_icons;
 extern int port_enh_auto_gold;
-extern int port_menu_trans;
 int port_gamma_steps(void);
 const char *port_gamma_label(int step);
 void port_settings_changed(void);
@@ -118,9 +117,6 @@ static EnhOption enh_opts[] = {
     { "GAMMA", &port_gamma_step, ENH_GAMMA_STEPS },
     { "BUTTONS", &port_btn_icons, 2 },
     { "AUTO GOLD PICKUP", &port_enh_auto_gold, 2 },
-#ifdef __NDS__
-    { "SEE-THROUGH MENUS", &port_menu_trans, 2 },
-#endif
 };
 #define ENH_COUNT ((int)(sizeof(enh_opts) / sizeof(enh_opts[0])))
 static OMENUITEM EnhMenu[ENH_COUNT + 2];
@@ -760,8 +756,15 @@ void DrawMenu(int MenuNo)
                 cy = cy + 0x20;
             if (MenuNo + 1 != 5) {
                 if (AlertTxt == 0) {
+#if defined(DIABLO_PORT) && defined(__NDS__)
+                    /* At 256x192 the selection glows cover the first and last letters: move them
+                     * out by 4 px each side and shrink them to half (radius 0x20 -> 0x10). */
+                    DrawSpinner(cx - 4, cy, 0xA0, 0x40, 0xF0, 0x10, 0x40, 0, 1, depth, 1, 0, 8);
+                    DrawSpinner(cx + len + 4, cy, 0xA0, 0x40, 0xF0, 0x10, 0x40, 0, 1, depth, 1, 0, 8);
+#else
                     DrawSpinner(cx, cy, 0xA0, 0x40, 0xF0, 0x20, 0x40, 0, 1, depth, 1, 0, 8);
                     DrawSpinner(cx + len, cy, 0xA0, 0x40, 0xF0, 0x20, 0x40, 0, 1, depth, 1, 0, 8);
+#endif
                 } else if (FeFlag != 0) {
                     DrawSpinner(cx, cy, 0xA0, 0xA0, 0x40, 0x10, 0x40, 8, 0, depth, 1, 0, 8);
                     DrawSpinner(cx + len, cy, 0xA0, 0xA0, 0x40, 0x10, 0x40, 8, 0, depth, 1, 0, 8);

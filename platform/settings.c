@@ -9,6 +9,9 @@
 #include "hostfs.h"
 
 extern void PsyX_SetGamma(float gamma);   /* PsyCross patch 0008: final present post-process */
+#ifdef __NDS__
+extern void nds_gpu_set_gamma(int step);
+#endif
 
 int port_enh_run_in_town = 0;   /* 1 = walk faster in town only (vanilla: 0) */
 int port_gamma_step = 2;        /* index into port_gamma_values; 2 = 1.0 = the original output */
@@ -19,12 +22,14 @@ int port_btn_icons = 0;         /* 0 = PSX button icons, 1 = ABXY (NDS) button i
 #endif
 int port_enh_auto_gold = 0;     /* 1 = automatically pick up gold when standing on/walking over it */
 #ifdef __NDS__
-int port_menu_trans = 1;        /* 1 = dialog/menu stone backgrounds drawn translucent (DS GX only) */
+int port_menu_trans = 1;        /* dialog/menu stone backgrounds drawn translucent (DS GX only); always on */
 #else
 int port_menu_trans = 0;        /* PS1 blending keeps them opaque; the option has no effect here */
 #endif
 
+#ifndef __NDS__   /* the DS uses lookup tables for the same values (nds_gpu.c) */
 static const float port_gamma_values[] = { 0.70f, 0.85f, 1.00f, 1.15f, 1.30f, 1.50f };
+#endif
 #define GAMMA_STEPS 6
 int port_gamma_steps(void) { return GAMMA_STEPS; }
 const char *port_gamma_label(int step)
@@ -38,7 +43,6 @@ static struct { const char *key; int *var; int lo, hi; } port_settings_table[] =
     { "gamma", &port_gamma_step, 0, GAMMA_STEPS - 1 },
     { "buttons", &port_btn_icons, 0, 1 },
     { "auto_gold", &port_enh_auto_gold, 0, 1 },
-    { "menu_trans", &port_menu_trans, 0, 1 },
 };
 #define NSET ((int)(sizeof port_settings_table / sizeof port_settings_table[0]))
 
@@ -55,7 +59,7 @@ void port_apply_settings(void)
     PsyX_SetGamma(1.0f);
     EM_ASM({ if (window.__diabloSetGamma) window.__diabloSetGamma($0); }, (double)port_gamma_values[port_gamma_step]);
 #elif defined(__NDS__)
-    /* Gamma post-processing is not implemented on NDS yet. */
+    nds_gpu_set_gamma(port_gamma_step);   /* palette and vertex colour lookup in nds_gpu.c */
 #else
     PsyX_SetGamma(port_gamma_values[port_gamma_step]);
 #endif
