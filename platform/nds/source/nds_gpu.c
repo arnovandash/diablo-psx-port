@@ -212,6 +212,13 @@ typedef struct {
  * primitives sample an A5I3 (or A3I5, NDS_ADD_FMT) copy of their rect with the CLUT baked in
  * (RK_ADD set in rk). Gouraud quads are split into a grid (draw_gt4_add). */
 #define RK_ADD (1u << 30)
+/* Semi primitive whose 4bpp palette mixes STP and non-STP colours (the target highlight: the
+ * game copies the palette and sets STP only on the outline colour). The PS1 blends only the
+ * STP texels; the DS gets that per texel from an A3I5 copy of the rect: index = the 4bpp index
+ * into the CLUT's own palette slot, alpha = 7 for plain texels, MIX_STP_ALPHA for STP ones. */
+#define RK_MIX (1u << 31)
+#define RK_BAKED (RK_ADD | RK_MIX)   /* texels depend on the CLUT: it is part of the key */
+#define MIX_STP_ALPHA 4
 #define N_PAL8_ALL 64
 
 typedef struct {
@@ -300,12 +307,12 @@ static inline int rk_h(uint32_t rk)    { return (int)(rk & 255) + 1; }
 static inline uint32_t rk_bytes(uint32_t rk)
 {
     uint32_t texels = (8u << rk_wlog(rk)) * (uint32_t)rk_h(rk);
-    return ((rk & RK_ADD) || (rk_key(rk) >> 5)) ? texels : texels >> 1;
+    return ((rk & RK_BAKED) || (rk_key(rk) >> 5)) ? texels : texels >> 1;
 }
 
 static inline int rk_hash(uint32_t rk, uint16_t clut)
 {
-    if (rk & RK_ADD) rk ^= (uint32_t)clut * 0x9e3779b1u;
+    if (rk & RK_BAKED) rk ^= (uint32_t)clut * 0x9e3779b1u;
     return (int)((rk * 2654435761u) >> 23) & (RECT_BUCKETS - 1);
 }
 
@@ -326,7 +333,7 @@ static uint32_t prim_rect_key(const PrimTex *t)
 static int rect_lookup(uint32_t rk, uint16_t clut)
 {
     uint16_t e = rect_bucket[rk_hash(rk, clut)];
-    if (!(rk & RK_ADD)) clut = 0;
+    if (!(rk & RK_BAKED)) clut = 0;
     while (e != NO_RECT) {
         if (rects[e].rk == rk && rects[e].clut == clut) return e;
         e = rects[e].next;
@@ -435,9 +442,11 @@ static void tex_queue(int e)
 }
 
 /* Pass 1: pin or allocate the rectangle a primitive samples. */
-static void tex_need(const PrimTex *t, int add)
+/* variant: 0 plain, 1 additive (RK_ADD), 2 mixed STP (RK_MIX) */
+static void tex_need(const PrimTex *t, int variant)
 {
-    uint32_t rk = prim_rect_key(t) | (add ? RK_ADD : 0);
+    int add = variant != 0;
+    uint32_t rk = prim_rect_key(t) | (variant == 1 ? RK_ADD : variant == 2 ? RK_MIX : 0);
     uint16_t clut = add ? t->clut : 0;
     int key = rk_key(rk), e, n, s;
     uint32_t gs = key_gensum(key, t->vmin / BAND_ROWS, t->vmax / BAND_ROWS);
@@ -626,6 +635,28 @@ static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
     }
 }
 
+static void tex_fill_mix(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
+{
+    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk), h = rk_h(rk);
+    int W = 8 << rk_wlog(rk), row, u;
+    int cx = (clut & 0x3f) << 4, cy = (clut >> 6) & 0x1ff;
+    const uint16_t *p1 = vram_pages[key_page(key, 0)];
+    uint8_t lut[16];
+    for (u = 0; u < 16; u++) {
+        uint16_t c = shadow_read_u16(cx + u, cy);
+        lut[u] = (uint8_t)(((c == 0) ? 0 : (c & 0x8000) ? MIX_STP_ALPHA : 7) << 5 | u);
+    }
+    for (row = 0; row < h; row++) {
+        int vr = ((v0 + row) & 255) * PAGE_W;
+        for (u = 0; u < W; u += 2) {
+            int tu = u0 + u, i0 = 0, i1 = 0;
+            if (p1 && tu < 256)     i0 = (p1[vr + (tu >> 2)] >> ((tu & 3) * 4)) & 15;
+            if (p1 && tu + 1 < 256) i1 = (p1[vr + ((tu + 1) >> 2)] >> (((tu + 1) & 3) * 4)) & 15;
+            *dst++ = (uint16_t)(lut[i0] | (lut[i1] << 8));
+        }
+    }
+}
+
 static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
 {
     int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk), h = rk_h(rk);
@@ -633,6 +664,7 @@ static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
     const uint16_t *p1 = vram_pages[key_page(key, 0)];
 
     if (rk & RK_ADD) { tex_fill_add(dst, rk, clut); return; }
+    if (rk & RK_MIX) { tex_fill_mix(dst, rk, clut); return; }
 
     if ((key >> 5) == 0) {
         int nhw = W >> 2;
@@ -664,6 +696,7 @@ typedef struct {
     uint8_t  valid;
     uint8_t  color0_trans;
     uint8_t  all_stp;    /* every non-0x0000 entry has the STP bit: semi applies to all texels */
+    uint8_t  any_stp;    /* some non-0x0000 entry has it */
 } PalSlot;
 
 static PalSlot  pal4_slots[N_PAL4];
@@ -718,15 +751,17 @@ static void pal_scan(PalSlot *ps, int n)
 {
     int cx = (ps->clut & 0x3f) << 4;
     int cy = (ps->clut >> 6) & 0x1ff;
-    int i, any = 0, all = 1;
+    int i, any = 0, all = 1, stp = 0;
     for (i = 0; i < n; i++) {
         uint16_t c = shadow_read_u16(cx + i, cy);
         if (c == 0x0000) continue;
         any = 1;
-        if (!(c & 0x8000)) { all = 0; break; }
+        if (c & 0x8000) stp = 1;
+        else            all = 0;
     }
     ps->color0_trans = (shadow_read_u16(cx, cy) == 0x0000) ? 1 : 0;
     ps->all_stp = (uint8_t)(any && all);
+    ps->any_stp = (uint8_t)stp;
 }
 
 static void pal_need(uint16_t tpage, uint16_t clut)
@@ -1086,6 +1121,19 @@ static int prim_is_add(const PrimTex *t, int semi)
     return pidx < N_PAL4 ? pal4_slots[pidx].all_stp : pal8_slots[pidx - N_PAL4].all_stp;
 }
 
+/* 0 plain, 1 additive, 2 mixed-STP 4bpp (average-blend semi with STP on some colours only). */
+static int prim_variant(const PrimTex *t, int semi)
+{
+    int abr = (t->tpage >> 5) & 3, pidx;
+    if (prim_is_add(t, semi)) return 1;
+    /* ABR 0 only: the subtract panels (in-game menu, belt) have mixed palettes too, but are
+     * drawn see-through as in the browser build. */
+    if (!semi || abr != 0 || ((t->tpage >> 7) & 3) != 0) return 0;
+    pidx = pal_find(0, t->clut);
+    if (pidx < 0) return 0;
+    return (pal4_slots[pidx].any_stp && !pal4_slots[pidx].all_stp) ? 2 : 0;
+}
+
 /* Vertex colour scale (8.8) for additive primitives: the brightness goes into polygon alpha. */
 static uint32_t add_cscale = 256;
 
@@ -1144,6 +1192,25 @@ static int bind_tex_add(const PrimTex *t, uint32_t rgb0, int raw_tex, uint32_t *
                    | ((uint32_t)(NDS_ADD_FMT == 5 ? GL_RGB8_A5 : GL_RGB32_A3) << 26) | TEXGEN_TEXCOORD;
     GFX_PAL_FORMAT = (0x8000u + ADD_PAL_SLOT * 512u) >> 4;
     last_bound_mode = 0;   /* never reused by the plain path */
+    return 1;
+}
+
+static int bind_tex_mix(const PrimTex *t, uint32_t *poly_id_ctr)
+{
+    int e, hlog = 0, pidx;
+    uint32_t rk = prim_rect_key(t) | RK_MIX;
+    pidx = pal_find(0, t->clut);
+    e = rect_lookup(rk, t->clut);
+    if (pidx < 0 || e < 0 || rects[e].last_used != frame_num) { last_bound_mode = 0; return 0; }
+    while ((8 << hlog) < rk_h(rk)) hlog++;
+    cur_ubase = rk_u0(rk);
+    cur_vbase = rk_vmin(rk);
+    GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
+    GFX_TEX_FORMAT = ((uint32_t)rects[e].unit * RECT_UNIT >> 3)
+                   | ((uint32_t)rk_wlog(rk) << 20) | ((uint32_t)hlog << 23)
+                   | ((uint32_t)GL_RGB32_A3 << 26) | TEXGEN_TEXCOORD;
+    GFX_PAL_FORMAT = ((uint32_t)pidx * 32u) >> 4;
+    last_bound_mode = 0;
     return 1;
 }
 
@@ -1320,7 +1387,7 @@ static void ot_collect(uint32_t ot_addr)
                 frame_dr_loads++;
             } else if (prim_tex(cmd & 0xfcu, w, &cur_tpage, &t)) {
                 pal_need(t.tpage, t.clut);
-                tex_need(&t, prim_is_add(&t, (cmd & 0x02u) != 0));
+                tex_need(&t, prim_variant(&t, (cmd & 0x02u) != 0));
             }
         }
         ptr = tag & 0x00ffffffu;
@@ -1403,7 +1470,7 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
     uint32_t poly_id_ctr = 0;
     uint16_t cur_tpage = 0;
     int16_t z = 3800;
-    int add_grid = 0;
+    int add_grid = 0, variant = 0;
     int ax0 = 0, ay0 = 0, ax1 = 1023, ay1 = 511, ofx = 0, ofy = 0;
 
     /* Only an unfinished upload batch blocks (it owns the queues); a flushed frame waiting for
@@ -1538,7 +1605,10 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
                 }
                 add_cscale = 256;
                 add_grid = 0;
-                if (prim_is_add(&t, semi)) {
+                variant = prim_variant(&t, semi);
+                if (variant == 2) {
+                    if (!bind_tex_mix(&t, &poly_id_ctr)) { frame_bind_fail++; ptr = next; continue; }
+                } else if (variant == 1) {
                     add_grid = (op == 0x3c && !raw_tex);
                     if (!bind_tex_add(&t, prim_rgb_peak(op, w), raw_tex, &poly_id_ctr)) { frame_bind_fail++; ptr = next; continue; }
                     frame_add_tex++;
