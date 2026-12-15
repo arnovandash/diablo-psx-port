@@ -209,7 +209,8 @@ typedef struct {
 /* PS1 additive blending (ABR 1: torches, falling gold, menu glow) has no DS equivalent. It is
  * approximated per texel: alpha = brightness (max channel), colour = the same hue at full
  * brightness, so dst*(1-a) + C*a ~= dst + src. Black adds nothing and vanishes. Such
- * primitives sample an A3I5 copy of their rect with the CLUT baked in (RK_ADD set in rk). */
+ * primitives sample an A5I3 (or A3I5, NDS_ADD_FMT) copy of their rect with the CLUT baked in
+ * (RK_ADD set in rk). Gouraud quads are split into a grid (draw_gt4_add). */
 #define RK_ADD (1u << 30)
 #define N_PAL8_ALL 64
 
@@ -511,10 +512,14 @@ static void copy_tpage_row(volatile uint16_t *dst, const uint16_t *p1, const uin
 }
 
 /* Writes the texels of rect rk, row after row, to dst (VRAM or the staging buffer). */
-/* Fixed 32-entry palette of full-brightness hues for A3I5 additive textures. */
+/* Fixed palette of full-brightness hues for the additive textures (32 for A3I5, 8 for A5I3). */
 #define ADD_PAL_SLOT (N_PAL8_ALL - 1)   /* the last 8bpp CLUT slot is reserved for it */
 static uint16_t add_pal[32];
 
+#ifndef NDS_ADD_FMT
+#define NDS_ADD_FMT 5
+#endif
+#if NDS_ADD_FMT != 5
 static void add_pal_build(void)
 {
     static const uint16_t hues[11] = { 0, 12, 24, 36, 48, 60, 90, 130, 180, 225, 285 };
@@ -538,7 +543,38 @@ static void add_pal_build(void)
         }
     add_pal[31] = RGB15(31, 31, 31);
 }
+#endif
 
+#if NDS_ADD_FMT == 5
+/* A5I3: 32 alpha levels, 8 colours. Additive glows need fine alpha more than many hues: with
+ * 8 alpha levels a near-black texel still gets 1/7 alpha and darkens what is under it. The
+ * hues are pale so the channels a glow does not add lose little. */
+static void add_pal_build(void)
+{
+    static const uint8_t c[8][3] = {
+        { 31, 31, 31 }, { 31, 21,  8 }, { 31, 29, 14 }, { 31, 10,  6 },
+        { 27, 14, 31 }, { 12, 18, 31 }, { 12, 29, 31 }, { 14, 31, 14 },
+    };
+    int i;
+    for (i = 0; i < 32; i++) add_pal[i] = (uint16_t)RGB15(c[i & 7][0], c[i & 7][1], c[i & 7][2]);
+}
+
+static uint8_t add_texel(uint16_t c)
+{
+    int r = c & 31, g = (c >> 5) & 31, b = (c >> 10) & 31;
+    int m = r > g ? r : g, i, best = 0, bestd = 0x7fffffff;
+    if (b > m) m = b;
+    if (m == 0) return 0;
+    r = r * 31 / m; g = g * 31 / m; b = b * 31 / m;
+    for (i = 0; i < 8; i++) {
+        uint16_t p = add_pal[i];
+        int dr = r - (p & 31), dg = g - ((p >> 5) & 31), db = b - ((p >> 10) & 31);
+        int d = dr * dr + dg * dg + db * db;
+        if (d < bestd) { bestd = d; best = i; }
+    }
+    return (uint8_t)((m << 3) | best);
+}
+#else
 /* A3I5 texel for PS1 colour c (alpha 0..7 -> 0..31, index into add_pal). */
 static uint8_t add_texel(uint16_t c)
 {
@@ -557,6 +593,7 @@ static uint8_t add_texel(uint16_t c)
     }
     return (uint8_t)((a << 5) | best);
 }
+#endif
 
 static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
 {
@@ -657,7 +694,9 @@ static int pal_find(int tp, uint16_t clut)
 /* PS1 blends a semi-transparent textured primitive only on texels whose colour has the STP
  * bit; others stay opaque and 0x0000 is transparent. The DS blends whole polygons, so a
  * semi primitive is drawn translucent only when all its opaque colours carry STP. Mixed
- * palettes (cursor highlight outlines) draw opaque. */
+ * palettes (cursor highlight outlines) draw opaque. That rule applies with NDS_ADD_MODE 0 only:
+ * the default (1) blends every semi primitive, as the browser build does, so menu panels are
+ * see-through and glows are additive. */
 static void pal_queue(int idx, const PalSlot *ps)
 {
     int n = (idx >= N_PAL4) ? 256 : 16, i;
@@ -1030,11 +1069,17 @@ static int prim_tex(uint32_t op, const uint32_t *w, uint16_t *cur_tpage, PrimTex
     return 1;
 }
 
-/* Additive (ABR 1) semi primitive whose palette is all STP: drawn with the A3I5 variant. */
+/* Additive (ABR 1) semi primitive: drawn with the A3I5 variant. NDS_ADD_MODE 1 treats every
+ * ABR 1 primitive as additive, as the browser build (PsyCross) does: the glow CLUTs are not
+ * all STP. Mode 0 needs an all-STP palette, as the PS1 rules say for the whole polygon. */
+#ifndef NDS_ADD_MODE
+#define NDS_ADD_MODE 1
+#endif
 static int prim_is_add(const PrimTex *t, int semi)
 {
     int tp = (t->tpage >> 7) & 3, pidx;
     if (!semi || ((t->tpage >> 5) & 3) != 1) return 0;
+    if (NDS_ADD_MODE == 1) return 1;
     if (tp > 1) tp = 1;
     pidx = pal_find(tp, t->clut);
     if (pidx < 0) return 0;
@@ -1061,6 +1106,18 @@ static inline int rgb_max(uint32_t rgb)
     return b > m ? b : m;
 }
 
+/* Brightest vertex colour of a textured primitive, as a grey RGB word: gouraud quads (the
+ * menu and torch glows) fade to black at some corners, and DS polygon alpha is per polygon. */
+static uint32_t prim_rgb_peak(int op, const uint32_t *w)
+{
+    int m = rgb_max(w[1]);
+    if (op == 0x34 || op == 0x36 || op == 0x3c || op == 0x3e) {
+        int k, n = (op >= 0x3c) ? 4 : 3, v;
+        for (k = 1; k < n; k++) { v = rgb_max(w[1 + 3 * k]); if (v > m) m = v; }
+    }
+    return (uint32_t)m * 0x010101u;
+}
+
 /* Returns 0 when the rect or CLUT has no VRAM this frame; the caller skips the primitive. */
 static int bind_tex_add(const PrimTex *t, uint32_t rgb0, int raw_tex, uint32_t *poly_id_ctr)
 {
@@ -1084,13 +1141,13 @@ static int bind_tex_add(const PrimTex *t, uint32_t rgb0, int raw_tex, uint32_t *
     GFX_POLY_FORMAT = POLY_ALPHA(alpha) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
     GFX_TEX_FORMAT = ((uint32_t)rects[e].unit * RECT_UNIT >> 3)
                    | ((uint32_t)rk_wlog(rk) << 20) | ((uint32_t)hlog << 23)
-                   | ((uint32_t)GL_RGB32_A3 << 26) | TEXGEN_TEXCOORD;
+                   | ((uint32_t)(NDS_ADD_FMT == 5 ? GL_RGB8_A5 : GL_RGB32_A3) << 26) | TEXGEN_TEXCOORD;
     GFX_PAL_FORMAT = (0x8000u + ADD_PAL_SLOT * 512u) >> 4;
     last_bound_mode = 0;   /* never reused by the plain path */
     return 1;
 }
 
-static int bind_tex(const PrimTex *t, int semi, uint32_t *poly_id_ctr)
+static int bind_tex(const PrimTex *t, int semi, uint32_t rgb0, uint32_t *poly_id_ctr)
 {
     int tp, abr, e, pidx, color0_trans, hlog = 0;
     uint32_t rk, tex_off, pal_off, tex_fmt;
@@ -1102,8 +1159,8 @@ static int bind_tex(const PrimTex *t, int semi, uint32_t *poly_id_ctr)
     abr = (t->tpage >> 5) & 3;
     if (semi && abr == 3) {
         /* port tag for see-through menu backgrounds (dialog.cpp): translucent regardless of STP */
-    } else if (semi && !(pidx < N_PAL4 ? pal4_slots[pidx].all_stp : pal8_slots[pidx - N_PAL4].all_stp)) {
-        semi = 0;
+    } else if (NDS_ADD_MODE == 0 && semi && !(pidx < N_PAL4 ? pal4_slots[pidx].all_stp : pal8_slots[pidx - N_PAL4].all_stp)) {
+        semi = 0;   /* PS1 rule: only STP texels blend (mixed palettes draw opaque) */
     }
 
     rk = prim_rect_key(t);
@@ -1137,7 +1194,16 @@ static int bind_tex(const PrimTex *t, int semi, uint32_t *poly_id_ctr)
     if (semi) {
         /* ABR 3 is B + F/4 on the PS1; the game does not use it, so it carries the menu tag. */
         static const uint8_t abr_alpha[4] = { 15, 20, 15, 16 };
-        GFX_POLY_FORMAT = POLY_ALPHA(abr_alpha[abr]) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
+        int alpha = abr_alpha[abr];
+        if (abr == 2) {
+            /* B - F: a black overlay whose strength follows the vertex brightness (the in-game
+             * menu panel is 0x202020, which leaves about a third of the scene). */
+            alpha = rgb_max(rgb0) * 31 / 44;
+            if (alpha < 2) alpha = 2;
+            if (alpha > 30) alpha = 30;
+            add_cscale = 0;
+        }
+        GFX_POLY_FORMAT = POLY_ALPHA(alpha) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
     } else {
         GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE;
     }
@@ -1261,6 +1327,74 @@ static void ot_collect(uint32_t ot_addr)
     }
 }
 
+/* Additive gouraud quad (menu and torch glows: bright centre vertex, dim or black corners). DS
+ * polygon alpha is one value per polygon, so a single quad at the centre's alpha blends its dim
+ * parts toward black: a dark ring. Split it into a GRID x GRID mesh and give each cell the alpha
+ * of its brightest corner, the colour scaled up to match (dst*(1-a) + a*C ~ dst + src). */
+#define ADD_GRID 4
+static inline int lerp8(int a, int b, int f) { return a + (((b - a) * f) >> 8); }
+
+static void draw_gt4_add(const uint32_t *w, int16_t z, uint32_t *poly_id_ctr)
+{
+    int px[ADD_GRID + 1][ADD_GRID + 1], py[ADD_GRID + 1][ADD_GRID + 1];
+    int pu[ADD_GRID + 1][ADD_GRID + 1], pv[ADD_GRID + 1][ADD_GRID + 1];
+    uint8_t pc[ADD_GRID + 1][ADD_GRID + 1][3];
+    /* PS1 GT4 order: 0 top left, 1 top right, 2 bottom left, 3 bottom right */
+    static const uint8_t cw[4] = { 1, 4, 7, 10 }, xw[4] = { 2, 5, 8, 11 }, tw[4] = { 3, 6, 9, 12 };
+    int i, j, k;
+    for (j = 0; j <= ADD_GRID; j++) {
+        int fy = j * 256 / ADD_GRID;
+        for (i = 0; i <= ADD_GRID; i++) {
+            int fx = i * 256 / ADD_GRID, v[4];
+            for (k = 0; k < 4; k++) v[k] = lo16(w[xw[k]]) * 256;
+            px[j][i] = (lerp8(lerp8(v[0], v[1], fx), lerp8(v[2], v[3], fx), fy) + 128) >> 8;
+            for (k = 0; k < 4; k++) v[k] = hi16(w[xw[k]]) * 256;
+            py[j][i] = (lerp8(lerp8(v[0], v[1], fx), lerp8(v[2], v[3], fx), fy) + 128) >> 8;
+            for (k = 0; k < 4; k++) v[k] = (uv_u(w[tw[k]]) - cur_ubase) * 16;
+            pu[j][i] = lerp8(lerp8(v[0], v[1], fx), lerp8(v[2], v[3], fx), fy);
+            for (k = 0; k < 4; k++) v[k] = (uv_v(w[tw[k]]) - cur_vbase) * 16;
+            pv[j][i] = lerp8(lerp8(v[0], v[1], fx), lerp8(v[2], v[3], fx), fy);
+            {
+                int ch;
+                for (ch = 0; ch < 3; ch++) {
+                    int c[4];
+                    for (k = 0; k < 4; k++) c[k] = (int)((w[cw[k]] >> (8 * ch)) & 0xff);
+                    pc[j][i][ch] = (uint8_t)lerp8(lerp8(c[0], c[1], fx), lerp8(c[2], c[3], fx), fy);
+                }
+            }
+        }
+    }
+    for (j = 0; j < ADD_GRID; j++)
+        for (i = 0; i < ADD_GRID; i++) {
+            static const int8_t cj[4] = { 0, 0, 1, 1 }, ci[4] = { 0, 1, 1, 0 };
+            int m = 0, alpha, ch;
+            uint32_t sc;
+            for (k = 0; k < 4; k++)
+                for (ch = 0; ch < 3; ch++)
+                    if (pc[j + cj[k]][i + ci[k]][ch] > m) m = pc[j + cj[k]][i + ci[k]][ch];
+            if (m == 0) continue;   /* adds nothing */
+            if (m < 4) m = 4;
+            alpha = (m * 31) / 128;
+            if (alpha > 30) alpha = 30;
+            if (alpha < 1) alpha = 1;
+            sc = (uint32_t)((128u << 8) / (uint32_t)m);
+            if (sc < 256) sc = 256;
+            GFX_POLY_FORMAT = POLY_ALPHA(alpha) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
+            GFX_BEGIN = GL_QUADS;
+            for (k = 0; k < 4; k++) {
+                int jj = j + cj[k], ii = i + ci[k];
+                uint32_t r = (pc[jj][ii][0] * sc) >> 8, g = (pc[jj][ii][1] * sc) >> 8, b = (pc[jj][ii][2] * sc) >> 8;
+                if (r > 255) r = 255;
+                if (g > 255) g = 255;
+                if (b > 255) b = 255;
+                GFX_COLOR = ps1_tex_color(r | (g << 8) | (b << 16), 0);
+                GFX_TEX_COORD = TEXTURE_PACK(pu[jj][ii], pv[jj][ii]);
+                gx_vtx((int16_t)px[jj][ii], (int16_t)py[jj][ii], z);
+            }
+            GFX_END = 0;
+        }
+}
+
 void nds_gpu_draw_otag(uint32_t ot_addr)
 {
     uint32_t ptr = ot_addr;
@@ -1269,6 +1403,7 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
     uint32_t poly_id_ctr = 0;
     uint16_t cur_tpage = 0;
     int16_t z = 3800;
+    int add_grid = 0;
     int ax0 = 0, ay0 = 0, ax1 = 1023, ay1 = 511, ofx = 0, ofy = 0;
 
     /* Only an unfinished upload batch blocks (it owns the queues); a flushed frame waiting for
@@ -1392,13 +1527,22 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
                                  lo16(w[a0 + 3 * s4]), hi16(w[a0 + 3 * s4]), uv_u(w[a0 + 3 * s4 + 1]), uv_v(w[a0 + 3 * s4 + 1]));
                         nds_debug_puts(b);
                     }
+                    if (op == 0x34 || op == 0x3c) {
+                        char g[80];
+                        snprintf(g, sizeof g, "[pg] %06lx %06lx %06lx %06lx", (unsigned long)(w[1] & 0xffffff),
+                                 (unsigned long)(w[4] & 0xffffff), (unsigned long)(w[7] & 0xffffff),
+                                 op == 0x3c ? (unsigned long)(w[10] & 0xffffff) : 0ul);
+                        nds_debug_puts(g);
+                    }
                     if (tp == 0) dump_clut_once(t.clut);
                 }
                 add_cscale = 256;
+                add_grid = 0;
                 if (prim_is_add(&t, semi)) {
-                    if (!bind_tex_add(&t, w[1], raw_tex, &poly_id_ctr)) { frame_bind_fail++; ptr = next; continue; }
+                    add_grid = (op == 0x3c && !raw_tex);
+                    if (!bind_tex_add(&t, prim_rgb_peak(op, w), raw_tex, &poly_id_ctr)) { frame_bind_fail++; ptr = next; continue; }
                     frame_add_tex++;
-                } else if (!bind_tex(&t, semi, &poly_id_ctr)) {
+                } else if (!bind_tex(&t, semi, prim_rgb_peak(op, w), &poly_id_ctr)) {
                     frame_bind_fail++;
                     if (prim_dump_frame) {
                         char b[112];
@@ -1434,6 +1578,7 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
                     GFX_END = 0;
                     break;
                 case 0x3c: /* POLY_GT4 */
+                    if (add_grid) { draw_gt4_add(w, z, &poly_id_ctr); break; }
                     GFX_BEGIN = GL_QUADS;
                     GFX_COLOR = TC(w[1], raw_tex);  UV(w[3]);  gx_vtx(lo16(w[2]),  hi16(w[2]),  z);
                     GFX_COLOR = TC(w[4], raw_tex);  UV(w[6]);  gx_vtx(lo16(w[5]),  hi16(w[5]),  z);
