@@ -172,6 +172,7 @@ int main(void)
     consoleInit(NULL, 0, BgType_Text4bpp, BgSize_T_256x256, 15, 0, false, true);
     consoleDebugInit(DebugDevice_NOCASH);
     nds_gpu_init();
+    { extern void nds_spu_init(void); nds_spu_init(); }
 
     timerStart(0, ClockDivider_64, TIMER_FREQ_64(1000), ms_timer_isr);
     irqSet(IRQ_VBLANK, vblank_isr);

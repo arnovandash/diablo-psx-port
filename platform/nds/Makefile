@@ -11,7 +11,7 @@ AR  := arm-none-eabi-ar
 AS  := arm-none-eabi-gcc
 SIZE := arm-none-eabi-size
 
-WORK_RAM_BYTES ?= 1572864
+WORK_RAM_BYTES ?= 1048576
 STACK_SCALE    ?= 2
 
 ARCH_FLAGS := -march=armv5te -mtune=arm946e-s -mthumb-interwork
@@ -121,7 +121,8 @@ ASM_SHIM_SRCS := $(REPO_ROOT)/port/shim/tasker_arm9.S
 
 PLAT_NDS_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_main.c \
-    $(REPO_ROOT)/platform/nds/source/nds_gpu.c
+    $(REPO_ROOT)/platform/nds/source/nds_gpu.c \
+    $(REPO_ROOT)/platform/nds/source/nds_spu.c
 
 PLAT_C_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_psyq.c \
@@ -162,10 +163,10 @@ ARM7ELF := $(BLOCKSDS)/sys/arm7/main_core/arm7_maxmod.elf
 NDSTOOL := $(BLOCKSDS)/tools/ndstool/ndstool
 ICON    := $(BLOCKSDS)/sys/icon.gif
 
-LDFLAGS := $(THUMB_FLAGS) -L$(BLOCKSDS)/libs/libnds/lib \
+LDFLAGS := $(THUMB_FLAGS) -L$(BLOCKSDS)/libs/libnds/lib -L$(BLOCKSDS)/libs/maxmod/lib \
            -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs \
            -Wl,-Map,$(MAP) -Wl,--gc-sections -Wl,--no-enum-size-warning -Wl,-u,_exit,-u,gettimeofday \
-           -Wl,--start-group $(PLAT_OBJS) $(LIB_CPP) $(LIB_C) -lnds9 -lstdc++ -lc -Wl,--end-group
+           -Wl,--start-group $(PLAT_OBJS) $(LIB_CPP) $(LIB_C) -lmm9 -lnds9 -lstdc++ -lc -Wl,--end-group
 
 .PHONY: all libs rom clean
 
@@ -214,6 +215,11 @@ $(OBJ_DIR)/platform/nds/source/nds_main.c.o: $(REPO_ROOT)/platform/nds/source/nd
 $(OBJ_DIR)/platform/nds/source/nds_gpu.c.o: $(REPO_ROOT)/platform/nds/source/nds_gpu.c
 	@mkdir -p $(dir $@)
 	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+# The SPU mixer runs per output sample: compile it as ARM code, not Thumb.
+$(OBJ_DIR)/platform/nds/source/nds_spu.c.o: $(REPO_ROOT)/platform/nds/source/nds_spu.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -marm -I$(BLOCKSDS)/libs/maxmod/include -I$(REPO_ROOT)/third_party/PsyCross/include/psx -c $< -o $@
 
 $(OBJ_DIR)/platform/%.c.o: $(REPO_ROOT)/platform/%.c
 	@mkdir -p $(dir $@)

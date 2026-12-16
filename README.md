@@ -66,4 +66,5 @@ tools/nds-docker.sh make -C platform/nds rom -j8          # outputs build-nds/di
 Stage extracted disc files from `build-web/game/stage/` into `build-nds/sdroot/diablo/` and point melonDS's DLDI SD folder sync at `build-nds/sdroot/`.
 
 - **Status:** Playable in melonDS on bare 4 MB Main RAM: front end, Tristram and the dungeon at ~60 fps, with additive glows, see-through menus, target outlines and gamma.
-- **WIP:** ARM7 audio (no sound yet), bottom-screen touch UI (including L2/R2 touch buttons), FMV.
+- **Audio:** music, speech streams and sound effects through a software SPU (PS1 ADPCM decoded and mixed on the ARM9 at 22 kHz, played by Maxmod).
+- **WIP:** bottom-screen touch UI (including L2/R2 touch buttons), FMV.

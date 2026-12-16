@@ -1,13 +1,14 @@
 /* platform/nds/source/nds_psyq.c -- Minimal PsyQ SDK runtime for Nintendo DS (M1B).
  *
  * Implements the PsyQ kernel/IRQ, VSync, LIBGPU OT/primitive builders (with headless
- * DrawOTag stub), LIBPAD/LIBTAP, LIBSPU/SPUAL stubs, MDEC stubs, and PC host I/O stubs
+ * DrawOTag stub), LIBPAD/LIBTAP, LIBSPU in nds_spu.c, MDEC stubs, and PC host I/O stubs
  * on top of nds_main.c helpers and platform/vcd.
  *
  * Kept strictly separate from <nds.h> so PsyQ types never collide with libnds types.
  */
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 #include <stdint.h>
 
@@ -183,6 +184,7 @@ void PSX_IrqPoll(void)
     unsigned int vb;
 
     nds_prof_irq_calls++;
+    { extern void nds_spu_update(void); nds_spu_update(); }
     check_stackmarks_tag("poll");
     if (in_irq) return;
     in_irq = 1;
@@ -495,75 +497,7 @@ void DrawOTag(u_long *p)
     if (drawsync_cb) drawsync_cb();
 }
 
-/* ---------------------------------------------------------------------------------------- LIBSPU + PsyX SPUAL */
-static unsigned int spu_alloc_ptr = 0x1010;
-
-void SpuInit(void) { }
-int SpuInitMalloc(int num, char *top) { (void)num; (void)top; spu_alloc_ptr = 0x1010; return num; }
-int SpuMalloc(int size)
-{
-    unsigned int addr;
-    int aligned = (size + 15) & ~15;
-    if (aligned < 16) aligned = 16;
-    if (spu_alloc_ptr + (unsigned int)aligned > 0x70000U) spu_alloc_ptr = 0x1010;
-    addr = spu_alloc_ptr;
-    spu_alloc_ptr += (unsigned int)aligned;
-    return (int)addr;
-}
-void SpuFree(unsigned int addr) { (void)addr; }
-int SpuSetTransferMode(int mode) { (void)mode; return mode; }
-unsigned int SpuSetTransferStartAddr(unsigned int addr) { return addr; }
-unsigned int SpuWrite(unsigned char *addr, unsigned int size) { (void)addr; return size; }
-unsigned int SpuWrite0(unsigned int size) { return size; }
-int SpuIsTransferCompleted(int flag) { (void)flag; return 1; }
-void SpuSetCommonAttr(SpuCommonAttr *attr) { (void)attr; }
-void SpuSetVoiceAttr(SpuVoiceAttr *arg) { (void)arg; }
-static uint8_t  spu_voice_on[24];
-static uint32_t spu_voice_start_ms[24];
-
-void SpuSetKey(int on_off, unsigned int voice_bit)
-{
-    int i;
-    uint32_t now = nds_platform_ms();
-    for (i = 0; i < 24; i++) {
-        if (voice_bit & (1u << i)) {
-            if (on_off == SPU_ON) {
-                spu_voice_on[i] = 1;
-                spu_voice_start_ms[i] = now;
-            } else {
-                spu_voice_on[i] = 0;
-            }
-        }
-    }
-}
-void SpuSetKeyOnWithAttr(SpuVoiceAttr *attr)
-{
-    if (attr) SpuSetKey(SPU_ON, attr->voice);
-}
-void SpuGetAllKeysStatus(char *status)
-{
-    int i;
-    if (status) {
-        for (i = 0; i < 24; i++) status[i] = spu_voice_on[i] ? 1 : 0;
-    }
-}
-int SpuReserveReverbWorkArea(int on_off) { (void)on_off; return 1; }
-int SpuSetReverb(int on_off) { (void)on_off; return 0; }
-int SpuSetReverbDepth(SpuReverbAttr *attr) { (void)attr; return 0; }
-int SpuSetReverbModeParam(SpuReverbAttr *attr) { (void)attr; return 0; }
-unsigned int SpuSetReverbVoice(int on_off, unsigned int voice_bit) { (void)on_off; (void)voice_bit; return 0; }
-
-int PsyX_SPUAL_IsVoiceEnded(int idx)
-{
-    return (idx < 0 || idx >= 24 || !spu_voice_on[idx]) ? 1 : 0;
-}
-int PsyX_SPUAL_GetPlayedBytes(int idx)
-{
-    uint32_t elapsed;
-    if (idx < 0 || idx >= 24 || !spu_voice_on[idx]) return 0;
-    elapsed = nds_platform_ms() - spu_voice_start_ms[idx];
-    return (int)((elapsed * 6286u) / 1000u);
-}
+/* LIBSPU and the PsyX SPUAL stream queries live in nds_spu.c. */
 
 /* ---------------------------------------------------------------------------------------- MDEC stubs */
 void DecDCTReset(int mode) { (void)mode; }
