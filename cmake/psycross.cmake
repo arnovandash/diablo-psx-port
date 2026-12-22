@@ -3,13 +3,6 @@
 # Include after project(). Provides: psycross (STATIC), PSYCROSS_DIR.
 set(PSYCROSS_DIR ${CMAKE_SOURCE_DIR}/third_party/PsyCross)
 
-# Source patches live in platform/psycross-patches (applied to the submodule working tree, idempotent).
-execute_process(COMMAND ${CMAKE_SOURCE_DIR}/platform/psycross-patches/apply.sh
-                RESULT_VARIABLE _pc_patch_rc OUTPUT_VARIABLE _pc_patch_out ERROR_VARIABLE _pc_patch_out)
-if(NOT _pc_patch_rc EQUAL 0)
-  message(FATAL_ERROR "PsyCross patches failed:\n${_pc_patch_out}")
-endif()
-
 # 0 on wasm32/32-bit: P_TAG then matches the PSX layout (24-bit addr + 8-bit len, 4 bytes). Disables PGXP.
 if(NOT DEFINED DIABLO_EXTENDED_PRIM_POINTERS)
   if(CMAKE_SIZEOF_VOID_P EQUAL 4)
@@ -44,6 +37,12 @@ target_compile_options(psycross PRIVATE
   $<$<COMPILE_LANGUAGE:C>:-std=gnu11>
   $<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing> -w)
 set_target_properties(psycross PROPERTIES CXX_STANDARD 17)
+
+# Debug recorder of decoded SPU voices in the browser (Module.spuCapVoice / Module.spuCapDump(), tools/browse.mjs DUMP=).
+option(DIABLO_SPU_CAPTURE "Build PsyCross with its browser SPU voice recorder" OFF)
+if(DIABLO_SPU_CAPTURE)
+  target_compile_definitions(psycross PRIVATE PSYX_SPU_CAPTURE_JS=1)
+endif()
 
 # Web renderer: 2 = WebGL1 / GLES2 (PsyCross default, verified), 3 = WebGL2 / GLES3 (experimental, patch 0002).
 set(DIABLO_WEBGL_VERSION 2 CACHE STRING "OGLES_VERSION for the Emscripten build (2 or 3)")

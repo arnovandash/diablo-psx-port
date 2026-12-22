@@ -85,7 +85,7 @@ for (const k of (process.env.KEYS || '').split(',').filter(Boolean)) {
 }
 // EVAL="t:js;t:js" runs JS in the page at t seconds (e.g. 30:Module.dbgCmd=1 goes down one dungeon level)
 for (const e of (process.env.EVAL || '').split(';').filter(Boolean)) { const i = e.indexOf(':'); setTimeout(() => send('Runtime.evaluate', { expression: e.slice(i + 1) }), Number(e.slice(0, i)) * 1000); }
-// DUMP="t:file;t:file" at t seconds evaluates Module.spuCapDump() (see PsyCross patch 0010) and writes its JSON to <outdir>/file
+// DUMP="t:file;t:file" at t seconds evaluates Module.spuCapDump() (needs a build with -DDIABLO_SPU_CAPTURE=ON) and writes its JSON to <outdir>/file
 for (const e of (process.env.DUMP || '').split(';').filter(Boolean)) { const i = e.indexOf(':'); setTimeout(async () => { const r = await send('Runtime.evaluate', { expression: (process.env.AUDIO_CAP && e.includes('audio')) ? 'window.__audioDump()' : 'Module.spuCapDump ? Module.spuCapDump() : "{}"', returnByValue: true }); if (r?.result?.value) fs.writeFileSync(`${outdir}/${e.slice(i + 1)}`, r.result.value); }, Number(e.slice(0, i)) * 1000); }
 for (const t of times.split(',').map(Number)) {
   const wait = t * 1000 - (Date.now() - t0);

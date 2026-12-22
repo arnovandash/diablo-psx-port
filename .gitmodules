@@ -3,4 +3,5 @@
 	url = https://github.com/diabpsx/psx_decomp.git
 [submodule "third_party/PsyCross"]
 	path = third_party/PsyCross
-	url = https://github.com/OpenDriver2/PsyCross.git
+	url = git@github.com:arnovandash/PsyCross.git
+	branch = main
