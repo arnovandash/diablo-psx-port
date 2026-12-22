@@ -7,8 +7,8 @@
 #include <emscripten.h>
 static double hw_now_ms(void) { return emscripten_get_now(); }
 #elif defined(__NDS__)
+#define HW_INTEGER_CLOCK 1   /* no FPU: integer maths */
 extern unsigned int nds_platform_ms(void);
-static double hw_now_ms(void) { return (double)nds_platform_ms(); }
 #else
 #include <time.h>
 static double hw_now_ms(void)
@@ -21,8 +21,20 @@ static double hw_now_ms(void)
 
 unsigned char psx_scratchpad[1024] __attribute__((aligned(16)));
 
+#ifndef HW_INTEGER_CLOCK
 static double hw_epoch_ms = -1.0;
+#endif
 
+#ifdef HW_INTEGER_CLOCK
+unsigned int hw_rcnt1_ticks(void)
+{
+    static int started;
+    static unsigned int epoch;
+    unsigned int now = nds_platform_ms();
+    if (!started) { started = 1; epoch = now; }
+    return (unsigned int)((unsigned long long)(now - epoch) * 15734u / 1000u);
+}
+#else
 unsigned int hw_rcnt1_ticks(void)
 {
     double now = hw_now_ms();
@@ -30,6 +42,7 @@ unsigned int hw_rcnt1_ticks(void)
         hw_epoch_ms = now;
     return (unsigned int)(unsigned long long)((now - hw_epoch_ms) * (HW_RCNT1_HZ / 1000.0));
 }
+#endif
 
 unsigned int hw_rcnt1_value(void) { return hw_rcnt1_ticks() & 0xFFFFu; }
 unsigned int hw_irq_stat(void) { return 0; }

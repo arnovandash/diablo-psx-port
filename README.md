@@ -68,4 +68,5 @@ Stage extracted disc files from `build-web/game/stage/` into `build-nds/sdroot/d
 - **Status:** Playable in melonDS on bare 4 MB Main RAM: front end, Tristram and the dungeon at ~60 fps, with additive glows, see-through menus, target outlines and gamma.
 - **Audio:** music, speech streams and sound effects through a software SPU (PS1 ADPCM decoded and mixed on the ARM9 at 22 kHz, played by Maxmod).
 - **Movies (DS):** convert them once with `python3 tools/convert_movies.py data/usa/files data/dsv` (needs ffmpeg, about 225 MB) and copy the `.DSV` files to `/diablo/` on the card. Start skips all startup movies, A, B or a tap skips one. Without the files the game skips them.
-- **WIP:** bottom-screen touch UI (including L2/R2 touch buttons); movies in the browser build.
+- **Touch panel (DS, in progress):** the lower screen has buttons for Inventory, Character, Spell book, Quest log, Automap, Belt, Quick spell, Health and Mana potions, L2, R2 and the debug log. They press whatever buttons the game's control setup uses.
+- **WIP:** movies in the browser build.

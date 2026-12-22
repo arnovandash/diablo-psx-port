@@ -43,6 +43,7 @@ void nds_alive(void) { g_alive_ms = g_ms_ticks; }
 extern uint32_t __sp_irq[];
 static void hang_report(void)
 {
+    { extern void nds_touch_show_console(void); nds_touch_show_console(); }
     /* the dispatcher pushed {irq bit, spsr, lr_irq} first: lr_irq - 4 is the interrupted instruction */
     printf("\n[hang] pc=%08lx where=%d gx=%d\nms=%lu vb=%lu\n", (unsigned long)(__sp_irq[-1] - 4), nds_where,
            nds_gpu_busy(), (unsigned long)g_ms_ticks, (unsigned long)g_vblanks);
@@ -61,8 +62,21 @@ void nds_call_io(void (*fn)(void *), void *arg)
     arm9_call_on_stack(fn, arg, (uint8_t *)io_stack + sizeof io_stack);
 }
 
+#ifndef NDS_PROF_SAMPLES
+#define NDS_PROF_SAMPLES 0
+#endif
+#if NDS_PROF_SAMPLES
+/* Sampling profiler (bench only): the interrupted instruction of every 1 ms tick. tools/nds_profile.py reads the
+ * ring over the IPC socket and maps it to functions. */
+volatile uint32_t nds_prof_pc[NDS_PROF_SAMPLES];
+volatile uint32_t nds_prof_n;
+#endif
+
 static void ms_timer_isr(void)
 {
+#if NDS_PROF_SAMPLES
+    nds_prof_pc[nds_prof_n++ % NDS_PROF_SAMPLES] = __sp_irq[-1] - 4;
+#endif
     static int reported;
     /* Count elapsed time, not interrupts: ticks are lost while the card driver keeps interrupts off. */
     static uint16_t last;
@@ -131,22 +145,10 @@ unsigned short nds_platform_pad_bits(void)
     if (k & KEY_R)      p |= (1 << 3);  /* PADR1 */
     if (k & KEY_SELECT) p |= (1 << 8);  /* PADselect */
     if (k & KEY_START)  p |= (1 << 11); /* PADstart */
-    /* The DS has no L2/R2: the left third of the touch screen is L2, the right third R2
-     * (interim until the M3 touch UI draws real buttons). */
+    /* L2/R2 and the combo actions come from the touch panel (nds_touch.c) */
     {
-        /* debug: a tap on the middle third dumps the next frame's primitives to boot.log */
-        extern volatile int nds_gpu_dump_request;
-        static int was_mid = 0;
-        int mid = 0;
-        if (k & KEY_TOUCH) {
-            touchPosition tp;
-            touchRead(&tp);
-            if (tp.px < 86)        p |= (1 << 0); /* PADL2 */
-            else if (tp.px >= 170) p |= (1 << 1); /* PADR2 */
-            else mid = 1;
-        }
-        if (mid && !was_mid) nds_gpu_dump_request = 1;
-        was_mid = mid;
+        extern uint16_t nds_touch_pad(uint32_t keys);
+        p |= nds_touch_pad(k);
     }
     return p;
 }
@@ -257,6 +259,7 @@ static void crash_handler(void)
     const uint32_t *r = (const uint32_t *)exceptionRegisters;
     const uint32_t *sp = (const uint32_t *)(uintptr_t)r[13];
     int i, n = 0, len;
+    { extern void nds_touch_show_console(void); nds_touch_show_console(); }
     snprintf(buf, sizeof buf, "[crash] pc=%08lx lr=%08lx sp=%08lx r0=%08lx r1=%08lx r2=%08lx r3=%08lx",
              (unsigned long)r[15], (unsigned long)r[14], (unsigned long)r[13],
              (unsigned long)r[0], (unsigned long)r[1], (unsigned long)r[2], (unsigned long)r[3]);
@@ -287,6 +290,7 @@ int main(void)
     videoSetModeSub(MODE_0_2D);
     vramSetBankH(VRAM_H_SUB_BG);
     consoleInit(NULL, 0, BgType_Text4bpp, BgSize_T_256x256, 15, 0, false, true);
+    { extern void nds_touch_init(void); nds_touch_init(); }
     consoleDebugInit(DebugDevice_NOCASH);
     disableSleep();   /* see nds_lid_poll */
     { unsigned i; for (i = 0; i < IO_STACK_BYTES / 4; i++) io_stack[i] = 0x5a5a5a5au; }

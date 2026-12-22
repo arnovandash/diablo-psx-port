@@ -908,6 +908,10 @@ enum GM_SPEEDS GetSpeed(void)
     return GameSpeed;
 }
 
+#if defined(DIABLO_PORT) && defined(__NDS__)
+extern "C" void nds_logic_begin(int frames);   /* nds_gpu.c: [hw] logic share and game speed */
+extern "C" void nds_logic_end(void);
+#endif
 #line 3174
 static void game_logic(void)
 {
@@ -959,11 +963,24 @@ static void game_logic(void)
 
 
 
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    /* DS: when the loop runs slower than the game's step rate, catch up with a second step (frame skip),
+     * so the game keeps its speed and only the picture updates less often. */
+    if (SinceLast > 2 * Frames + 1)
+        SinceLast = 2 * Frames + 1;
+#else
     if (SinceLast > 5)
         SinceLast = 5;
+#endif
 
     if (SinceLast < Frames)
         return;
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    {
+    int steps = SinceLast >= 2 * Frames ? 2 : 1;
+    for (; steps > 0; steps--) {
+    nds_logic_begin(Frames);
+#endif
     if (demo_pad_time) PAD_Handler();
 
     if (gbProcessPlayers)
@@ -1005,6 +1022,18 @@ static void game_logic(void)
     myplr = 0;
     CheckQuests();
     force_redraw |= 1;
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    nds_logic_end();
+    if (steps > 1) {
+        /* no second step into a level change or a pause the first one started */
+        if (PauseMode || (plr[0].plractive && plr[0]._pmode == PM_NEWLVL) ||
+            (plr[1].plractive && plr[1]._pmode == PM_NEWLVL))
+            break;
+        SinceLast -= Frames;
+    }
+    }
+    }
+#endif
 
     LastFrCount = ThisTick - (SinceLast - Frames);
 

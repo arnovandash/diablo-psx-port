@@ -13,6 +13,9 @@ SIZE := arm-none-eabi-size
 
 WORK_RAM_BYTES ?= 1048576
 STACK_SCALE    ?= 2
+# Bench profiling build: PROF_SAMPLES=4096 keeps a ring of interrupted PCs (1 kHz) for tools/nds_profile.py.
+# Touch platform/nds/source/nds_main.c when changing it.
+PROF_SAMPLES   ?= 0
 
 ARCH_FLAGS := -march=armv5te -mtune=arm946e-s -mthumb-interwork
 THUMB_FLAGS := $(ARCH_FLAGS) -mthumb -ffunction-sections -fdata-sections
@@ -123,7 +126,8 @@ PLAT_NDS_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_main.c \
     $(REPO_ROOT)/platform/nds/source/nds_gpu.c \
     $(REPO_ROOT)/platform/nds/source/nds_spu.c \
-    $(REPO_ROOT)/platform/nds/source/nds_fmv.c
+    $(REPO_ROOT)/platform/nds/source/nds_fmv.c \
+    $(REPO_ROOT)/platform/nds/source/nds_touch.c
 
 PLAT_C_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_psyq.c \
@@ -141,7 +145,7 @@ PLAT_INCLUDES := -I$(REPO_ROOT)/platform \
                  -I$(REPO_ROOT)/third_party/PsyCross/include \
                  -I$(REPO_ROOT)/third_party/PsyCross/include/psx
 
-NDS_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) -I$(BLOCKSDS)/libs/libnds/include \
+NDS_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) -DNDS_PROF_SAMPLES=$(PROF_SAMPLES) -I$(BLOCKSDS)/libs/libnds/include \
               -std=gnu11 -O2 -Wall -specs=$(BLOCKSDS)/sys/crts/ds_arm9.specs
 
 PLAT_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(PLAT_INCLUDES) \
@@ -197,6 +201,13 @@ $(LIB_C): $(C_RECON_OBJS) $(C_SHIM_OBJS) $(ASM_SHIM_OBJS)
 	@mkdir -p $(dir $@)
 	$(AR) rcs $@ $^
 
+# Hot game drawing code as ARM: on a DS Lite warm Thumb code runs at about half the speed of ARM
+# (Frietje3D bench_08: pose 24.9 against 11.2 us). Costs a few KB of RAM.
+ARM_GAME_OBJS := $(OBJ_DIR)/recon/psxsrc/block.cpp.o $(OBJ_DIR)/recon/psxsrc/primpool.cpp.o \
+                 $(OBJ_DIR)/recon/source/lighting.cpp.o $(OBJ_DIR)/port/shim/asm/ablock.c.o
+$(ARM_GAME_OBJS): CXXFLAGS += -marm
+$(ARM_GAME_OBJS): SHIM_CFLAGS += -marm
+
 $(OBJ_DIR)/%.cpp.o: $(REPO_ROOT)/%.cpp
 	@mkdir -p $(dir $@)
 	$(CXX) $(CXXFLAGS) -c $< -o $@
@@ -225,6 +236,10 @@ $(OBJ_DIR)/port/shim/asm/gte_emu.c.o: $(REPO_ROOT)/port/shim/asm/gte_emu.c
 	arm-none-eabi-objcopy --rename-section .text=.itcm $@
 
 $(OBJ_DIR)/platform/nds/source/nds_fmv.c.o: $(REPO_ROOT)/platform/nds/source/nds_fmv.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/platform/nds/source/nds_touch.c.o: $(REPO_ROOT)/platform/nds/source/nds_touch.c
 	@mkdir -p $(dir $@)
 	$(CC) $(NDS_CFLAGS) -c $< -o $@
 

@@ -85,8 +85,16 @@ static int  sync_pending;                 /* a command completed, sync callback 
 static unsigned char sync_result[8];
 static unsigned char sectbuf[SECTOR_RAW]; /* current sector payload (header at 12-byte offset like mode 2340) */
 static int  sect_cursor, sect_len, sect_valid;
+#ifdef __NDS__
+typedef unsigned int vcd_time;   /* milliseconds as integers: the DS has no FPU */
+static unsigned int frac_budget;   /* sectors x 1000 */
+#define FRAC_ONE 1000u
+#else
+typedef double vcd_time;
 static double frac_budget;
-static double last_poll_ms;
+#define FRAC_ONE 1
+#endif
+static vcd_time last_poll_ms;
 static int in_poll;
 
 /* CdRead state (blocking-style API built on the same reader) */
@@ -106,13 +114,13 @@ static void vlog(const char *s)
 #endif
 }
 
-static double now_ms(void)
+static vcd_time now_ms(void)
 {
 #ifdef __EMSCRIPTEN__
     return emscripten_get_now();
 #elif defined(__NDS__)
     extern unsigned int nds_platform_ms(void);
-    return (double)nds_platform_ms();
+    return nds_platform_ms();
 #else
     return 0;
 #endif
@@ -500,7 +508,7 @@ int CdReadCallback(void *f) { (void)f; return 0; }
 /* ------------------------------------------------------------------------------------------------ the "interrupts" */
 void vcd_poll(void)
 {
-    double now;
+    vcd_time now;
     int budget;
     if (in_poll || !inited) return;
     in_poll = 1;
@@ -512,10 +520,14 @@ void vcd_poll(void)
     }
 
     if (dr_reading || rd_active) {
+#ifdef __NDS__
+        frac_budget += (now - last_poll_ms) * (unsigned int)vcd_sectors_per_second;
+#else
         frac_budget += (now - last_poll_ms) * vcd_sectors_per_second / 1000.0;
-        if (frac_budget > 64) frac_budget = 64;
-        budget = (int)frac_budget;
-        frac_budget -= budget;
+#endif
+        if (frac_budget > 64 * FRAC_ONE) frac_budget = 64 * FRAC_ONE;
+        budget = (int)(frac_budget / FRAC_ONE);
+        frac_budget -= budget * FRAC_ONE;
         while (budget-- > 0 && (dr_reading || rd_active)) {
 #ifdef __NDS__
             /* Do not chase lost time through a slow card: hand back to the game after a few ms of reading. */

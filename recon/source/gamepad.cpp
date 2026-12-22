@@ -1065,6 +1065,9 @@ void GamePad::Handle(void)
 }
 
 /* --------------------------------------------------------------------- */
+#if defined(DIABLO_PORT) && defined(__NDS__)
+extern "C" int nds_touch_take(void);
+#endif
 static void GamePadTask(struct TASK *T)
 {
     int omp, oms;
@@ -1078,6 +1081,14 @@ static void GamePadTask(struct TASK *T)
             GPad2.Handle();
             sel_data = 0;
             myplr = 0;
+#if defined(DIABLO_PORT) && defined(__NDS__)
+            {   /* DS touch panel (nds_touch.c): run the tapped action as the pad would, for player one */
+                int a = nds_touch_take();
+                if (a >= 0 && !FeFlag && plr[0].plractive && !IsGameLoading() && plr[0]._pmode != PM_DEATH &&
+                    (plr[0]._pHitPoints >> 6) > 0 && txt_actions[a].func)
+                    ((void (*)(int))txt_actions[a].func)(0);
+            }
+#endif
             GPad1.Handle();
         }
         myplr = omp;

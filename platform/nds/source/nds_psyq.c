@@ -54,8 +54,8 @@ void host_stub_hit(const char *name)
 /* ---------------------------------------------------------------------------------------- IRQs & timers */
 #define NIRQ 16
 static void (*irq_handler[NIRQ])(void);
-static double rc2_period_ms;
-static double rc2_next_ms;
+/* Root counter 2 runs at 4233600 Hz (PS1 system clock / 8). Counts are kept as integers: the DS has no FPU. */
+static uint64_t rc2_next;
 static unsigned long rc2_target;
 static int rc2_running;
 static int in_irq;
@@ -98,13 +98,14 @@ void *InterruptCallback(int irq, void (*func)(void))
     return old;
 }
 
+static uint64_t rc2_now(void) { return (uint64_t)nds_platform_ms() * 42336u / 10u; }
+
 long SetRCnt(unsigned long spec, unsigned short target, long mode)
 {
     unsigned long ch = spec & 0xffff;
     (void)mode;
     if (ch == 2) {
         rc2_target = target ? target : 0x10000;
-        rc2_period_ms = rc2_target * 1000.0 / 4233600.0;
     }
     return ch <= 2;
 }
@@ -112,9 +113,9 @@ long SetRCnt(unsigned long spec, unsigned short target, long mode)
 long StartRCnt(unsigned long spec)
 {
     unsigned long ch = spec & 0xffff;
-    if (ch == 2 && rc2_period_ms > 0) {
+    if (ch == 2 && rc2_target) {
         rc2_running = 1;
-        rc2_next_ms = (double)nds_platform_ms() + rc2_period_ms;
+        rc2_next = rc2_now() + rc2_target;
     }
     return ch <= 2;
 }
@@ -134,7 +135,7 @@ long ResetRCnt(unsigned long spec)
 long GetRCnt(unsigned long spec)
 {
     (void)spec;
-    return (long)(unsigned long)((double)nds_platform_ms() * 4233.6) & 0xffff;
+    return (long)(rc2_now() & 0xffff);
 }
 
 /* ---------------------------------------------------------------------------------------- stack marks */
@@ -189,35 +190,49 @@ unsigned long nds_prof_wait_ticks;
 
 extern void nds_call_io(void (*fn)(void *), void *arg);
 static void irq_poll_io(void *arg);
-void PSX_IrqPoll(void) { nds_call_io(irq_poll_io, NULL); }
+/* Spin loops call this about 18,000 times a second. Interrupts are emulated per millisecond and per VBlank, so a
+ * poll in the same millisecond and frame as the last one only feeds the hang detector. */
+void PSX_IrqPoll(void)
+{
+    static unsigned int last_ms = ~0u, last_vb = ~0u;
+    unsigned int ms = nds_platform_ms(), vb = nds_platform_vblanks();
+    if (ms == last_ms && vb == last_vb) {
+        extern void nds_alive(void);
+        nds_alive();
+        return;
+    }
+    last_ms = ms;
+    last_vb = vb;
+    nds_call_io(irq_poll_io, NULL);
+}
 
 static void irq_poll_io(void *arg)
 {
-    double now;
+    uint64_t now;
     unsigned int vb;
     (void)arg;
 
     nds_prof_irq_calls++;
     { extern void nds_spu_update(void), nds_alive(void); nds_spu_update(); nds_alive(); }
-    check_stackmarks_tag("poll");
     if (in_irq) return;
     in_irq = 1;
 
-    now = (double)nds_platform_ms();
+    now = rc2_now();
     if (rc2_running && irq_handler[6]) {
         int n = 0;
-        while (now >= rc2_next_ms && n < 512) {
+        while (now >= rc2_next && n < 512) {
             irq_handler[6]();
             nds_prof_rc2_ticks++;
-            rc2_next_ms += rc2_period_ms;
+            rc2_next += rc2_target;
             n++;
         }
-        if (now >= rc2_next_ms) rc2_next_ms = now + rc2_period_ms;
+        if (now >= rc2_next) rc2_next = now + rc2_target;
     }
 
     vb = nds_platform_vblanks();
     if (vb != last_vblank_seen) {
         last_vblank_seen = vb;
+        check_stackmarks_tag("poll");   /* once a frame */
         { extern void nds_lid_poll(void), nds_log_poll(void); nds_lid_poll(); nds_log_poll(); }
         last_vblank_seen = nds_platform_vblanks();
         nds_update_pads();

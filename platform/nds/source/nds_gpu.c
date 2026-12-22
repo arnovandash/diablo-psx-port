@@ -1551,6 +1551,20 @@ ITCM_CODE static void draw_gt4_add(const uint32_t *w, int16_t z, uint32_t *poly_
 extern unsigned long nds_prof_wait_ticks, nds_prof_vcd_worst;
 static uint16_t draw_t0;
 static uint32_t draw_ticks;
+static uint32_t logic_ticks, logic_steps, logic_frames = 2, logic_calls, logic_seen;
+static uint16_t logic_t0;
+/* Game logic steps (game_logic in DIABLO.CPP): their CPU share and the game speed. The game does one step
+ * per 2 VBlanks (Fast) or 3 (Normal) and at most one per pass of its loop, so a slow loop slows the game. */
+void nds_logic_begin(int frames)
+{
+    static uint32_t last_vb = ~0u;
+    uint32_t vb = nds_platform_vblanks();
+    if (vb != last_vb) { last_vb = vb; logic_calls++; }   /* passes of the loop that ran logic */
+    logic_frames = frames > 0 ? frames : 2;
+    logic_t0 = NDS_TICKS();
+    logic_seen++;
+}
+void nds_logic_end(void) { logic_ticks += (uint16_t)(NDS_TICKS() - logic_t0); logic_steps++; }
 
 ITCM_CODE void nds_gpu_draw_otag(uint32_t ot_addr)
 {
@@ -1922,9 +1936,11 @@ untex_draw:
                 uint32_t t = dt ? dt * 5237u / 1000u : 1;   /* ticks per 1/100 of the interval */
                 if (!t) t = 1;
                 snprintf(buf, sizeof buf,
-                         "[hw] lvl=%d fps=%lu.%lu draw=%lu wait=%lu mix=%lu (pct) sndgap=%lums under=%lu sdworst=%lums late=%lu/%lu rp=%lu uns=%lu lines=%lu polys=%lu",
+                         "[hw] lvl=%d fps=%lu.%lu speed=%lu steps=%lu/%lu logic=%lu draw=%lu wait=%lu mix=%lu (pct) sndgap=%lums under=%lu sdworst=%lums late=%lu/%lu rp=%lu uns=%lu lines=%lu polys=%lu",
                          (int)currlevel, (unsigned long)((frame_num - last_frame) * 1000u / (dt ? dt : 1)),
                          (unsigned long)((frame_num - last_frame) * 10000u / (dt ? dt : 1) % 10),
+                         (unsigned long)(dvb ? logic_steps * logic_frames * 100u / dvb : 0), (unsigned long)logic_steps, (unsigned long)logic_calls,
+                         (unsigned long)(logic_ticks / t),
                          (unsigned long)(draw_ticks / t), (unsigned long)(nds_prof_wait_ticks / t), (unsigned long)(nds_spu_ticks / t),
                          (unsigned long)nds_spu_gap_ms, (unsigned long)nds_spu_underruns, nds_prof_vcd_worst,
                          (unsigned long)nds_hw[1], (unsigned long)nds_hw[2], (unsigned long)nds_hw[0], (unsigned long)nds_hw[4],
@@ -1932,6 +1948,7 @@ untex_draw:
                 nds_debug_puts(buf);
                 last_frame = frame_num;
                 draw_ticks = nds_prof_wait_ticks = nds_spu_ticks = 0;
+                logic_ticks = logic_steps = logic_calls = 0;
                 nds_spu_gap_ms = nds_spu_underruns = nds_prof_vcd_worst = 0;
                 memset((void *)nds_hw, 0, sizeof nds_hw);
             }
