@@ -20,7 +20,7 @@ int port_btn_icons = 1;         /* 0 = PSX button icons, 1 = ABXY (NDS) button i
 #else
 int port_btn_icons = 0;         /* 0 = PSX button icons, 1 = ABXY (NDS) button icons */
 #endif
-int port_enh_auto_gold = 0;     /* 1 = automatically pick up gold when standing on/walking over it */
+int port_enh_auto_gold = 1;     /* 1 = automatically pick up gold when standing on/walking over it (default on) */
 #ifdef __NDS__
 int port_menu_trans = 1;        /* dialog/menu stone backgrounds drawn translucent (DS GX only); always on */
 #else
@@ -38,11 +38,12 @@ const char *port_gamma_label(int step)
     return (step >= 0 && step < GAMMA_STEPS) ? labels[step] : "1.00";
 }
 
+/* "auto_gold_pickup" was "auto_gold" while the default was off: old files always carry auto_gold=0, so it is ignored. */
 static struct { const char *key; int *var; int lo, hi; } port_settings_table[] = {
     { "run_in_town", &port_enh_run_in_town, 0, 1 },
     { "gamma", &port_gamma_step, 0, GAMMA_STEPS - 1 },
     { "buttons", &port_btn_icons, 0, 1 },
-    { "auto_gold", &port_enh_auto_gold, 0, 1 },
+    { "auto_gold_pickup", &port_enh_auto_gold, 0, 1 },
 };
 #define NSET ((int)(sizeof port_settings_table / sizeof port_settings_table[0]))
 
@@ -65,27 +66,43 @@ void port_apply_settings(void)
 #endif
 }
 
+/* Parses "key=value" lines into the settings; unknown keys and out of range values are skipped. Modifies text. */
+static void settings_parse(char *text)
+{
+    char *line, *save;
+    for (line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        char *eq = strchr(line, '=');
+        int i;
+        if (!eq) continue;
+        *eq = 0;
+        for (i = 0; i < NSET; i++)
+            if (!strcmp(line, port_settings_table[i].key)) {
+                int v = atoi(eq + 1);
+                if (v >= port_settings_table[i].lo && v <= port_settings_table[i].hi) *port_settings_table[i].var = v;
+            }
+    }
+}
+
+#define SETTINGS_TEXT_MAX 256
+static int settings_format(char *buf)
+{
+    int i, n = 0;
+    for (i = 0; i < NSET; i++)
+        n += snprintf(buf + n, SETTINGS_TEXT_MAX - n, "%s=%d\n", port_settings_table[i].key, *port_settings_table[i].var);
+    return n;
+}
+
 void port_settings_load(void)
 {
     unsigned char *data;
     long size;
     if (hostfs_get("config", "enhancements.cfg", &data, &size) == 0) {
-        char *text = (char *)malloc(size + 1), *line, *save;
+        char text[SETTINGS_TEXT_MAX];
+        if (size > SETTINGS_TEXT_MAX - 1) size = SETTINGS_TEXT_MAX - 1;
         memcpy(text, data, size);
         text[size] = 0;
         free(data);
-        for (line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
-            char *eq = strchr(line, '=');
-            int i;
-            if (!eq) continue;
-            *eq = 0;
-            for (i = 0; i < NSET; i++)
-                if (!strcmp(line, port_settings_table[i].key)) {
-                    int v = atoi(eq + 1);
-                    if (v >= port_settings_table[i].lo && v <= port_settings_table[i].hi) *port_settings_table[i].var = v;
-                }
-        }
-        free(text);
+        settings_parse(text);
     }
 #ifdef __EMSCRIPTEN__
     if (port_url_gamma() >= 0) port_gamma_step = port_url_gamma();
@@ -98,10 +115,26 @@ void port_settings_load(void)
 /* Called by the menu after any change: apply and write the file. */
 void port_settings_changed(void)
 {
-    char buf[256];
-    int i, n = 0;
-    for (i = 0; i < NSET; i++)
-        n += snprintf(buf + n, sizeof buf - n, "%s=%d\n", port_settings_table[i].key, *port_settings_table[i].var);
-    hostfs_put("config", "enhancements.cfg", buf, n);
+    char buf[SETTINGS_TEXT_MAX];
+    int n = settings_format(buf);
+    if (hostfs_put("config", "enhancements.cfg", buf, n) != 0) printf("[settings] could not write enhancements.cfg\n");
     port_apply_settings();
+}
+
+/* The game's own options file (Save Options / Load Options) carries the enhancements after its last field, as
+ * "ENH1" + the same text + NUL. Options files from before this have something else there and change nothing. */
+int port_settings_export(unsigned char *out)
+{
+    memcpy(out, "ENH1", 4);
+    return 4 + settings_format((char *)out + 4) + 1;
+}
+
+void port_settings_import(const unsigned char *in)
+{
+    char text[SETTINGS_TEXT_MAX];
+    if (memcmp(in, "ENH1", 4) != 0) return;
+    memcpy(text, in + 4, sizeof text - 1);
+    text[sizeof text - 1] = 0;
+    settings_parse(text);
+    port_settings_changed();
 }

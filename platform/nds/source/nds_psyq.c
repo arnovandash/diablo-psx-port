@@ -163,6 +163,12 @@ static void check_stackmarks_tag(const char *tag)
         if (port_stackmarks[i] && *port_stackmarks[i] != 0xabcd0123u) {
             printf("[stackmark] %p clobbered: %08lx (%s)\n",
                    (void *)port_stackmarks[i], (unsigned long)*port_stackmarks[i], tag);
+            {
+                char b[96];
+                snprintf(b, sizeof b, "[stackmark] task stack %p clobbered: %08lx (%s)", (void *)port_stackmarks[i],
+                         (unsigned long)*port_stackmarks[i], tag);
+                nds_debug_puts(b);
+            }
             port_stackmarks[i] = 0;
         }
     }
@@ -178,13 +184,21 @@ unsigned long nds_prof_spin_calls;
 unsigned long nds_prof_irq_calls;
 unsigned long nds_prof_rc2_ticks;
 
-void PSX_IrqPoll(void)
+unsigned long nds_prof_wait_ticks;
+#define NDS_TICKS() (*(volatile uint16_t *)0x04000104)   /* timer 1, see nds_main.c */
+
+extern void nds_call_io(void (*fn)(void *), void *arg);
+static void irq_poll_io(void *arg);
+void PSX_IrqPoll(void) { nds_call_io(irq_poll_io, NULL); }
+
+static void irq_poll_io(void *arg)
 {
     double now;
     unsigned int vb;
+    (void)arg;
 
     nds_prof_irq_calls++;
-    { extern void nds_spu_update(void); nds_spu_update(); }
+    { extern void nds_spu_update(void), nds_alive(void); nds_spu_update(); nds_alive(); }
     check_stackmarks_tag("poll");
     if (in_irq) return;
     in_irq = 1;
@@ -204,6 +218,8 @@ void PSX_IrqPoll(void)
     vb = nds_platform_vblanks();
     if (vb != last_vblank_seen) {
         last_vblank_seen = vb;
+        { extern void nds_lid_poll(void), nds_log_poll(void); nds_lid_poll(); nds_log_poll(); }
+        last_vblank_seen = nds_platform_vblanks();
         nds_update_pads();
         if (vsync_cb) vsync_cb();
     }
@@ -257,12 +273,12 @@ int VSync(int mode)
     }
     nds_prof_vsync_calls++;
     if (mode == 0) {
-        nds_platform_wait_vblank();
+        { uint16_t t0 = NDS_TICKS(); nds_platform_wait_vblank(); nds_prof_wait_ticks += (uint16_t)(NDS_TICKS() - t0); }
         PSX_IrqPoll();
         return (int)nds_platform_vblanks();
     }
     while (mode-- > 0) {
-        nds_platform_wait_vblank();
+        { uint16_t t0 = NDS_TICKS(); nds_platform_wait_vblank(); nds_prof_wait_ticks += (uint16_t)(NDS_TICKS() - t0); }
         PSX_IrqPoll();
     }
     return (int)nds_platform_vblanks();

@@ -19,3 +19,17 @@ arm9_fiber_trampoline:
 	mov	r0, r4
 	blx	r5
 1:	b	1b
+
+/* void arm9_call_on_stack(void (*fn)(void *), void *arg, void *top): runs fn(arg) on another stack. */
+	.global arm9_call_on_stack
+	.type arm9_call_on_stack, %function
+arm9_call_on_stack:
+	push	{r4, lr}
+	mov	r4, sp
+	mov	sp, r2
+	mov	r3, r0
+	mov	r0, r1
+	blx	r3
+	mov	sp, r4
+	pop	{r4, lr}
+	bx	lr

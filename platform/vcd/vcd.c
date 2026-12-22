@@ -64,6 +64,14 @@ int vcd_trace = 0;   /* set 1 to log every seek */
 extern unsigned int nds_platform_ms(void);
 unsigned long nds_prof_vcd_sectors;
 unsigned long nds_prof_vcd_ms;
+unsigned long nds_prof_vcd_worst;
+#include <unistd.h>
+#include <stdint.h>
+extern int fatInitLookupCache(int fd, uint32_t max_buffer_size);   /* libnds fat.h */
+#ifndef VCD_SEEK_TABLE
+#define VCD_SEEK_TABLE     1024
+#define VCD_SEEK_TABLE_MAX 16384
+#endif
 #endif
 
 /* ---- drive state ---- */
@@ -171,7 +179,7 @@ static VFile *find_by_name(const char *n)
 }
 
 /* backend: read 2048 bytes of user data at LBA. Returns 1 if the sector exists. */
-static int read_user(int lba, unsigned char *dst)
+static int read_user_io(int lba, unsigned char *dst)
 {
     VFile *v;
     static int last_lba = -100, log_count;
@@ -184,41 +192,94 @@ static int read_user(int lba, unsigned char *dst)
         snprintf(path, sizeof path, VCD_ROOT "%s", v->name);
         v->fp = fopen(path, "rb");
         if (!v->fp) { static int e; if (e++ < 5) printf("[vcd] ERROR cannot open %s\n", path); memset(dst, 0, 2048); return 1; }
+#ifdef __NDS__
+        /* Seeking back in a 70 MB file walks its whole FAT chain on the card; with this table it does not. It needs
+         * 8 bytes per fragment. When it does not fit, libnds leaves an unusable table on the file and every later
+         * read goes wrong, so the file must be reopened: once with the size it asked for, then without a table. */
+        {
+            char b[80];
+            int size = VCD_SEEK_TABLE, need = fatInitLookupCache(fileno(v->fp), (uint32_t)size);
+            if (need != 0) {
+                fclose(v->fp);
+                v->fp = fopen(path, "rb");
+                if (need > 0 && need <= VCD_SEEK_TABLE_MAX / 4 && v->fp) {
+                    size = need * 4;
+                    if (fatInitLookupCache(fileno(v->fp), (uint32_t)size) != 0) {
+                        fclose(v->fp);
+                        v->fp = fopen(path, "rb");
+                        size = 0;
+                    }
+                } else {
+                    size = 0;
+                }
+            }
+            snprintf(b, sizeof b, "opened %s, seek table %d bytes (need %d words)", v->name, size, need);
+            vlog(b);
+            if (!v->fp) { memset(dst, 0, 2048); return 1; }
+        }
+#endif
     }
     {
-        static unsigned char ra_buf[32768];
-        static VFile *ra_file = NULL;
-        static int ra_lba_start = -1;
-        static int ra_lba_count = 0;
+        /* Two read-ahead slots, least recently used first out: music and speech play from two places of the same
+         * file at once, and one shared buffer was thrown away and re-read (40 to 60 ms each) at every switch. */
+#define RA_SLOTS 2
+#define RA_BYTES 16384
+        static unsigned char ra_buf[RA_SLOTS][RA_BYTES] __attribute__((aligned(32)));
+        static struct { VFile *f; int lba, count; unsigned used; } ra[RA_SLOTS];
+        static unsigned ra_clock;
+        int i, s = 0;
+        long n;
 
-        if (v == ra_file && lba >= ra_lba_start && lba < ra_lba_start + ra_lba_count) {
-            memcpy(dst, ra_buf + (lba - ra_lba_start) * 2048, 2048);
-            return 1;
-        }
-
-        long off = (long)(lba - v->lba) * 2048;
-        size_t n;
+        for (i = 0; i < RA_SLOTS; i++)
+            if (ra[i].f == v && lba >= ra[i].lba && lba < ra[i].lba + ra[i].count) {
+                ra[i].used = ++ra_clock;
+                memcpy(dst, ra_buf[i] + (lba - ra[i].lba) * 2048, 2048);
+                return 1;
+            }
+        for (i = 1; i < RA_SLOTS; i++) if (ra[i].used < ra[s].used) s = i;
+        {
+            long off = (long)(lba - v->lba) * 2048;
 #ifdef __NDS__
-        unsigned int t0 = nds_platform_ms();
+            extern volatile int nds_where;
+            unsigned int t0 = nds_platform_ms();
+            nds_where = 1;
+            lseek(fileno(v->fp), off, SEEK_SET);
+            n = (long)read(fileno(v->fp), ra_buf[s], RA_BYTES);
+            nds_where = 0;
+            nds_prof_vcd_sectors++;
+            t0 = nds_platform_ms() - t0;
+            nds_prof_vcd_ms += t0;
+            if (t0 > nds_prof_vcd_worst) nds_prof_vcd_worst = t0;
+#else
+            fseek(v->fp, off, SEEK_SET);
+            n = (long)fread(ra_buf[s], 1, RA_BYTES, v->fp);
 #endif
-        fseek(v->fp, off, SEEK_SET);
-        n = fread(ra_buf, 1, sizeof ra_buf, v->fp);
-#ifdef __NDS__
-        nds_prof_vcd_sectors++;
-        nds_prof_vcd_ms += nds_platform_ms() - t0;
-#endif
-        ra_file = v;
-        ra_lba_start = lba;
-        ra_lba_count = (int)((n + 2047) / 2048);
-        if (n < sizeof ra_buf) memset(ra_buf + n, 0, sizeof ra_buf - n);
-        if (ra_lba_count > 0) {
-            memcpy(dst, ra_buf, 2048);
-        } else {
-            memset(dst, 0, 2048);
         }
+        if (n < 0) n = 0;
+        ra[s].f = v;
+        ra[s].lba = lba;
+        ra[s].count = (int)((n + 2047) / 2048);
+        ra[s].used = ++ra_clock;
+        if (n < RA_BYTES) memset(ra_buf[s] + n, 0, RA_BYTES - n);
+        memcpy(dst, ra_buf[s], 2048);
     }
     return 1;
 }
+#ifdef __NDS__
+/* Card access needs more stack than the game's small tasks have. */
+extern void nds_call_io(void (*fn)(void *), void *arg);
+typedef struct { int lba, ret; unsigned char *dst; } ReadArgs;
+static void read_user_call(void *p) { ReadArgs *a = p; a->ret = read_user_io(a->lba, a->dst); }
+static int read_user(int lba, unsigned char *dst)
+{
+    ReadArgs a;
+    a.lba = lba; a.ret = 0; a.dst = dst;
+    nds_call_io(read_user_call, &a);
+    return a.ret;
+}
+#else
+static int read_user(int lba, unsigned char *dst) { return read_user_io(lba, dst); }
+#endif
 
 int vcd_read_sector(int abs_sector, unsigned char *dst)
 {
@@ -456,6 +517,10 @@ void vcd_poll(void)
         budget = (int)frac_budget;
         frac_budget -= budget;
         while (budget-- > 0 && (dr_reading || rd_active)) {
+#ifdef __NDS__
+            /* Do not chase lost time through a slow card: hand back to the game after a few ms of reading. */
+            if (now_ms() - now > 12) { frac_budget = 0; break; }
+#endif
             if (rd_active) {
                 int n = (rd_mode & 0x20) ? 2340 : 2048;
                 load_sector(dr_pos);

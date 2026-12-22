@@ -122,7 +122,8 @@ ASM_SHIM_SRCS := $(REPO_ROOT)/port/shim/tasker_arm9.S
 PLAT_NDS_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_main.c \
     $(REPO_ROOT)/platform/nds/source/nds_gpu.c \
-    $(REPO_ROOT)/platform/nds/source/nds_spu.c
+    $(REPO_ROOT)/platform/nds/source/nds_spu.c \
+    $(REPO_ROOT)/platform/nds/source/nds_fmv.c
 
 PLAT_C_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_psyq.c \
@@ -212,7 +213,18 @@ $(OBJ_DIR)/platform/nds/source/nds_main.c.o: $(REPO_ROOT)/platform/nds/source/nd
 	@mkdir -p $(dir $@)
 	$(CC) $(NDS_CFLAGS) -c $< -o $@
 
+# The display list walk and the texture cache run from ITCM (ITCM_CODE in the source) as ARM code.
 $(OBJ_DIR)/platform/nds/source/nds_gpu.c.o: $(REPO_ROOT)/platform/nds/source/nds_gpu.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -marm -c $< -o $@
+
+# The GTE (3D maths) emulation: the game's per-vertex hot path, in ITCM as ARM code.
+$(OBJ_DIR)/port/shim/asm/gte_emu.c.o: $(REPO_ROOT)/port/shim/asm/gte_emu.c
+	@mkdir -p $(dir $@)
+	$(CC) $(SHIM_CFLAGS) -marm -fno-function-sections -c $< -o $@
+	arm-none-eabi-objcopy --rename-section .text=.itcm $@
+
+$(OBJ_DIR)/platform/nds/source/nds_fmv.c.o: $(REPO_ROOT)/platform/nds/source/nds_fmv.c
 	@mkdir -p $(dir $@)
 	$(CC) $(NDS_CFLAGS) -c $< -o $@
 

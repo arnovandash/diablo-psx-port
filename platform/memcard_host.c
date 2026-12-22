@@ -57,10 +57,10 @@ long _get_errno(void) { return last_errno; }
 struct DIRENTRY { char name[20]; long attr; long size; struct DIRENTRY *next; long head; char system[4]; };
 
 typedef struct {
-    int used, write, card;
+    int used, write, card, failed;
     char name[HOSTFS_NAME_MAX];
-    unsigned char *buf;
-    long size, cap, pos;
+    FILE *fp;     /* streamed: no copy of the file in RAM */
+    long size;    /* bytes written so far, or the size of the file being read */
 } Fd;
 static Fd fds[MAX_FD];
 
@@ -93,9 +93,12 @@ long psx_open(const char *path, long flags)
         for (j = 0; j < n; j++) if (!strcmp(names[j], name)) exists = 1;
         if (!exists && n >= MAX_FILES) { last_errno = 28; return -1; }   /* ENOSPC */
         f->write = 1;
+        f->fp = hostfs_open_write(card_dir_name(card), name);
+        if (!f->fp) { last_errno = 5; return -1; }
     } else {
-        if (hostfs_get(card_dir_name(card), name, &f->buf, &f->size) != 0) { last_errno = 2; return -1; }
-        f->write = (flags & 2) != 0;
+        f->size = hostfs_size(card_dir_name(card), name);
+        f->fp = f->size < 0 ? NULL : hostfs_open_read(card_dir_name(card), name);
+        if (!f->fp) { last_errno = 2; return -1; }
     }
     f->used = 1;
     printf("[card] open card%d %s %s size=%ld\n", card, name, f->write ? "write" : "read", f->size);
@@ -108,9 +111,10 @@ long psx_close(long fd)
     long r = 0;
     if (fd < 0 || fd >= MAX_FD || !fds[fd].used) return -1;
     f = &fds[fd];
-    if (f->write && hostfs_put(card_dir_name(f->card), f->name, f->buf, f->size) != 0) { last_errno = 5; r = -1; }
-    printf("[card] close card%d %s%s size=%ld\n", f->card, f->name, f->write ? " (saved)" : "", f->size);
-    free(f->buf);
+    if (!f->write) fclose(f->fp);
+    else if (hostfs_close_write(f->fp, card_dir_name(f->card), f->name, !f->failed) != 0) { last_errno = 5; r = -1; }
+    printf("[card] close card%d %s%s size=%ld\n", f->card, f->name,
+           !f->write ? "" : r == 0 ? " (saved)" : " (WRITE FAILED, old file kept)", f->size);
     f->used = 0;
     return r;
 }
@@ -120,11 +124,7 @@ long psx_read(long fd, void *buf, long n)
     Fd *f;
     if (fd < 0 || fd >= MAX_FD || !fds[fd].used || fds[fd].write) return -1;
     f = &fds[fd];
-    if (n > f->size - f->pos) n = f->size - f->pos;
-    if (n < 0) n = 0;
-    memcpy(buf, f->buf + f->pos, n);
-    f->pos += n;
-    return n;
+    return (long)fread(buf, 1, n, f->fp);
 }
 
 long psx_write(long fd, void *buf, long n)
@@ -132,16 +132,8 @@ long psx_write(long fd, void *buf, long n)
     Fd *f;
     if (fd < 0 || fd >= MAX_FD || !fds[fd].used || !fds[fd].write) return -1;
     f = &fds[fd];
-    if (f->pos + n > f->cap) {
-        long nc = (f->pos + n) * 2 + 4096;
-        unsigned char *nb = (unsigned char *)realloc(f->buf, nc);
-        if (!nb) { last_errno = 12; return -1; }
-        f->buf = nb;
-        f->cap = nc;
-    }
-    memcpy(f->buf + f->pos, buf, n);
-    f->pos += n;
-    if (f->pos > f->size) f->size = f->pos;
+    if (fwrite(buf, 1, n, f->fp) != (size_t)n) { f->failed = 1; last_errno = 5; return -1; }
+    f->size += n;
     return n;
 }
 
@@ -166,11 +158,11 @@ static int dir_count, dir_next;
 
 static void fill_entry(struct DIRENTRY *d, int card, int i)
 {
-    unsigned char *data;
-    long size = 0;
+    long size;
     memset(d, 0, sizeof *d);
     strncpy(d->name, dir_names[i], 20);   /* a 20 char name has no NUL inside name[20]; the zero attr field ends it, as on the real BIOS */
-    if (hostfs_get(card_dir_name(card), dir_names[i], &data, &size) == 0) free(data);
+    size = hostfs_size(card_dir_name(card), dir_names[i]);
+    if (size < 0) size = 0;
     d->size = (size + 8191) & ~8191L;   /* card files are whole 8 KiB blocks */
 }
 static int dir_card;

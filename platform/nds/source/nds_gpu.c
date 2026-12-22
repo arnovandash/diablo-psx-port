@@ -302,7 +302,7 @@ static inline int key_page(int key, int second)
     return ty * VRAM_PAGES_X + tx;
 }
 
-static uint32_t key_gensum(int key, int blo, int bhi)
+ITCM_CODE static uint32_t key_gensum(int key, int blo, int bhi)
 {
     uint32_t s = 0;
     int b, p1 = key_page(key, 0);
@@ -348,7 +348,7 @@ static inline int rk_hash(uint32_t rk, uint16_t clut)
 }
 
 /* Rectangle key for a primitive's uv bounds; 0xffffffff when not textured. */
-static uint32_t prim_rect_key(const PrimTex *t)
+ITCM_CODE static uint32_t prim_rect_key(const PrimTex *t)
 {
     int tp = (t->tpage >> 7) & 3, key, u0, wpx, wlog = 0, h;
     if (tp > 1) tp = 1; /* 15bpp is not supported; treated as 8bpp */
@@ -361,7 +361,7 @@ static uint32_t prim_rect_key(const PrimTex *t)
            ((uint32_t)wlog << 8) | (uint32_t)(h - 1);
 }
 
-static int rect_lookup(uint32_t rk, uint16_t clut)
+ITCM_CODE static int rect_lookup(uint32_t rk, uint16_t clut)
 {
     uint16_t e = rect_bucket[rk_hash(rk, clut)];
     if (!(rk & RK_BAKED)) clut = 0;
@@ -372,7 +372,7 @@ static int rect_lookup(uint32_t rk, uint16_t clut)
     return -1;
 }
 
-static void rect_remove(int e)
+ITCM_CODE static void rect_remove(int e)
 {
     RectEntry *r = &rects[e];
     uint16_t *pp;
@@ -387,7 +387,7 @@ static void rect_remove(int e)
 }
 
 /* Drops an entry from lookup but keeps its VRAM owned until it ages out of IN_USE. */
-static void rect_unlink(int e)
+ITCM_CODE static void rect_unlink(int e)
 {
     uint16_t *pp = &rect_bucket[rk_hash(rects[e].rk, rects[e].clut)];
     while (*pp != NO_RECT && *pp != (uint16_t)e) pp = &rects[*pp].next;
@@ -406,7 +406,7 @@ static void tex_flush_all(void)
 }
 
 /* Ring allocation of n units, skipping entries pinned this frame. */
-static int ring_alloc(int n)
+ITCM_CODE static int ring_alloc(int n)
 {
     int scanned = 0;
     while (scanned < 2 * N_RUNITS) {
@@ -436,7 +436,7 @@ static int ring_alloc(int n)
     return -1;
 }
 
-static int rect_new_entry(void)
+ITCM_CODE static int rect_new_entry(void)
 {
     int i;
     for (i = 0; i < N_RECTS; i++) {
@@ -454,9 +454,9 @@ static int rect_new_entry(void)
     return -1;
 }
 
-static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut);
+static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut, int r0, int r1);
 
-static void tex_queue(int e)
+ITCM_CODE static void tex_queue(int e)
 {
     uint32_t bytes;
     if (n_tex_upq >= N_RECTS) return;
@@ -465,7 +465,7 @@ static void tex_queue(int e)
     tex_upq[n_tex_upq] = (uint16_t)e;
     tex_upq_stage[n_tex_upq] = -1;
     if (stage_used + bytes <= STAGE_BYTES) {
-        tex_fill((volatile uint16_t *)((uint8_t *)stage_buf + stage_used), rects[e].rk, rects[e].clut);
+        tex_fill((volatile uint16_t *)((uint8_t *)stage_buf + stage_used), rects[e].rk, rects[e].clut, 0, rk_h(rects[e].rk));
         tex_upq_stage[n_tex_upq] = (int32_t)stage_used;
         stage_used += (bytes + 3u) & ~3u;
     }
@@ -474,7 +474,7 @@ static void tex_queue(int e)
 
 /* Pass 1: pin or allocate the rectangle a primitive samples. */
 /* variant: 0 plain, 1 additive (RK_ADD), 2 mixed STP (RK_MIX) */
-static void tex_need(const PrimTex *t, int variant)
+ITCM_CODE static void tex_need(const PrimTex *t, int variant)
 {
     int add = variant != 0;
     uint32_t rk = prim_rect_key(t) | (variant == 1 ? RK_ADD : variant == 2 ? RK_MIX : 0);
@@ -533,7 +533,7 @@ static void tex_need(const PrimTex *t, int variant)
 
 /* Copies count halfwords of PS1 texel row data starting at halfword hw of a 4bpp page row
  * (pages = 1) or of the 128-halfword row of an 8bpp page pair (pages = 2). */
-static void copy_tpage_row(volatile uint16_t *dst, const uint16_t *p1, const uint16_t *p2,
+ITCM_CODE static void copy_tpage_row(volatile uint16_t *dst, const uint16_t *p1, const uint16_t *p2,
                            int row, int hw, int count, int pages)
 {
     int limit = pages * PAGE_W;
@@ -551,7 +551,7 @@ static void copy_tpage_row(volatile uint16_t *dst, const uint16_t *p1, const uin
     }
 }
 
-/* Writes the texels of rect rk, row after row, to dst (VRAM or the staging buffer). */
+/* tex_fill: writes rows r0..r1-1 of rect rk to dst (VRAM or the staging buffer), dst being row r0. */
 /* Fixed palette of full-brightness hues for the additive textures (32 for A3I5, 8 for A5I3). */
 #define ADD_PAL_SLOT (N_PAL8_ALL - 1)   /* the last 8bpp CLUT slot is reserved for it */
 static uint16_t add_pal[32];
@@ -635,17 +635,17 @@ static uint8_t add_texel(uint16_t c)
 }
 #endif
 
-static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
+static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut, int r0, int r1)
 {
-    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk), h = rk_h(rk);
+    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk);
     int W = 8 << rk_wlog(rk), row, u, n, tp8 = key >> 5;
     int cx = (clut & 0x3f) << 4, cy = (clut >> 6) & 0x1ff;
     const uint16_t *p1 = vram_pages[key_page(key, 0)];
     const uint16_t *p2 = tp8 ? vram_pages[key_page(key, 1)] : NULL;
-    uint8_t lut[256];
+    static uint8_t lut[256];   /* kept between the slices of one texture; not on the interrupt stack */
     n = tp8 ? 256 : 16;
-    for (u = 0; u < n; u++) lut[u] = add_texel(gam15(shadow_read_u16(cx + u, cy)));
-    for (row = 0; row < h; row++) {
+    if (r0 == 0) for (u = 0; u < n; u++) lut[u] = add_texel(gam15(shadow_read_u16(cx + u, cy)));
+    for (row = r0; row < r1; row++) {
         int vr = ((v0 + row) & 255) * PAGE_W;
         for (u = 0; u < W; u += 2) {
             uint8_t t[2];
@@ -666,9 +666,9 @@ static void tex_fill_add(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
     }
 }
 
-static void tex_fill_mix(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
+static void tex_fill_mix(volatile uint16_t *dst, uint32_t rk, uint16_t clut, int r0, int r1)
 {
-    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk), h = rk_h(rk);
+    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk);
     int W = 8 << rk_wlog(rk), row, u;
     int cx = (clut & 0x3f) << 4, cy = (clut >> 6) & 0x1ff;
     const uint16_t *p1 = vram_pages[key_page(key, 0)];
@@ -677,7 +677,7 @@ static void tex_fill_mix(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
         uint16_t c = shadow_read_u16(cx + u, cy);
         lut[u] = (uint8_t)(((c == 0) ? 0 : (c & 0x8000) ? MIX_STP_ALPHA : 7) << 5 | u);
     }
-    for (row = 0; row < h; row++) {
+    for (row = r0; row < r1; row++) {
         int vr = ((v0 + row) & 255) * PAGE_W;
         for (u = 0; u < W; u += 2) {
             int tu = u0 + u, i0 = 0, i1 = 0;
@@ -688,35 +688,35 @@ static void tex_fill_mix(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
     }
 }
 
-static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut)
+ITCM_CODE static void tex_fill(volatile uint16_t *dst, uint32_t rk, uint16_t clut, int r0, int r1)
 {
-    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk), h = rk_h(rk);
+    int key = rk_key(rk), u0 = rk_u0(rk), v0 = rk_vmin(rk);
     int W = 8 << rk_wlog(rk), row;
     const uint16_t *p1 = vram_pages[key_page(key, 0)];
 
-    if (rk & RK_ADD) { tex_fill_add(dst, rk, clut); return; }
-    if (rk & RK_MIX) { tex_fill_mix(dst, rk, clut); return; }
+    if (rk & RK_ADD) { tex_fill_add(dst, rk, clut, r0, r1); return; }
+    if (rk & RK_MIX) { tex_fill_mix(dst, rk, clut, r0, r1); return; }
 
     if ((key >> 5) == 0) {
         int nhw = W >> 2;
-        for (row = 0; row < h; row++, dst += nhw)
+        for (row = r0; row < r1; row++, dst += nhw)
             copy_tpage_row(dst, p1, NULL, (v0 + row) & 255, u0 >> 2, nhw, 1);
     } else {
         const uint16_t *p2 = vram_pages[key_page(key, 1)];
         int nhw = W >> 1;
-        for (row = 0; row < h; row++, dst += nhw)
+        for (row = r0; row < r1; row++, dst += nhw)
             copy_tpage_row(dst, p1, p2, (v0 + row) & 255, u0 >> 1, nhw, 2);
     }
 }
 
 /* ---------------------------------------------------------------------------------------- 3D Palette Cache */
 /* VRAM_E = 64 KB (0x06880000):
- *   4bpp CLUTs: 256 sets x 4 ways x 32 B = 32 KB (0x0000..0x7FFF)
+ *   4bpp CLUTs: 128 sets x 8 ways x 32 B = 32 KB (0x0000..0x7FFF)
  *   8bpp CLUTs: 64 x 512 B, fully associative   = 32 KB (0x8000..0xFFFF)
  * Slots used this frame are never replaced within the frame.
  */
-#define PAL4_SETS 256
-#define PAL4_WAYS 4
+#define PAL4_SETS 128   /* 8 ways: with 4, town and dungeon frames overflowed a set now and then */
+#define PAL4_WAYS 8
 #define N_PAL4    (PAL4_SETS * PAL4_WAYS)
 #define N_PAL8    (N_PAL8_ALL - 1)   /* the last slot holds add_pal */
 
@@ -741,7 +741,7 @@ static inline int pal4_set(uint16_t clut)
     return (int)((((uint32_t)clut * 40503u) >> 8) & (PAL4_SETS - 1));
 }
 
-static int pal_find(int tp, uint16_t clut)
+ITCM_CODE static int pal_find(int tp, uint16_t clut)
 {
     int i;
     if (tp == 0) {
@@ -761,7 +761,7 @@ static int pal_find(int tp, uint16_t clut)
  * palettes (cursor highlight outlines) draw opaque. That rule applies with NDS_ADD_MODE 0 only:
  * the default (1) blends every semi primitive, as the browser build does, so menu panels are
  * see-through and glows are additive. */
-static void pal_queue(int idx, const PalSlot *ps)
+ITCM_CODE static void pal_queue(int idx, const PalSlot *ps)
 {
     int n = (idx >= N_PAL4) ? 256 : 16, i;
     int cx = (ps->clut & 0x3f) << 4;
@@ -778,7 +778,7 @@ static void pal_queue(int idx, const PalSlot *ps)
     n_pal_upq++;
 }
 
-static void pal_scan(PalSlot *ps, int n)
+ITCM_CODE static void pal_scan(PalSlot *ps, int n)
 {
     int cx = (ps->clut & 0x3f) << 4;
     int cy = (ps->clut >> 6) & 0x1ff;
@@ -795,7 +795,7 @@ static void pal_scan(PalSlot *ps, int n)
     ps->any_stp = (uint8_t)stp;
 }
 
-static void pal_need(uint16_t tpage, uint16_t clut)
+ITCM_CODE static void pal_need(uint16_t tpage, uint16_t clut)
 {
     int tp = (tpage >> 7) & 3, idx, i, lo, n;
     PalSlot *slots, *ps;
@@ -844,7 +844,7 @@ static void pal_need(uint16_t tpage, uint16_t clut)
     }
 }
 
-static void pal_upload(int idx, int32_t stage_off)
+ITCM_CODE static void pal_upload(int idx, int32_t stage_off)
 {
     int tp = idx >= N_PAL4;
     PalSlot *ps = tp ? &pal8_slots[idx - N_PAL4] : &pal4_slots[idx];
@@ -871,14 +871,22 @@ static uint32_t up_tex_off;
 static uint32_t frame_commit_vbl = 0;   /* VBlanks the last upload batch took */
 static volatile uint32_t commit_vbl_acc = 0;
 
+/* Hardware health counters, summarised in the log ([hw] lines) and readable over the bench IPC. */
+volatile uint32_t nds_hw[8];   /* 0 repacks, 1 late uploads, 2 worst lines after line 192, 3 frames with unfinished lines,
+                                * 4 textures converted in VBlank, 5 frames with too many polygons */
+
+int nds_gpu_busy(void) { return gx_state; }
+
 static inline int in_upload_window(void)
 {
     int v = REG_VCOUNT;
-    return v >= 192 && v < 208;
+    return v >= 192 && v < 207;   /* drawing starts at 214; a 2 KB copy takes 2 to 3 lines */
 }
 
-static int vram_commit_step(void)
+ITCM_CODE static int vram_commit_step(void)
 {
+    /* Late interrupt: touch nothing, a bank taken from the 3D engine while it draws is a black band. */
+    if (!up_bulk && !in_upload_window()) return 0;
     if (up_tex_i < n_tex_upq) {
         vramSetBankA(VRAM_A_LCD);
         vramSetBankB(VRAM_B_LCD);
@@ -892,9 +900,14 @@ static int vram_commit_step(void)
             volatile uint16_t *dst = (volatile uint16_t *)(0x06800000u + (uint32_t)r->unit * RECT_UNIT);
             if (!r->valid) { up_tex_i++; up_tex_off = 0; continue; }
             if (off < 0) {
-                tex_fill(dst, r->rk, r->clut);
-                up_tex_i++; up_tex_off = 0;
-                frame_tex_up_bytes += bytes;
+                /* Did not fit in the staging buffer: convert it here, a few rows at a time (up_tex_off counts rows). */
+                int h = rk_h(r->rk), rb = (int)(rk_bytes(r->rk) / (uint32_t)h), r0 = (int)up_tex_off, r1;
+                r1 = r0 + (512 + rb - 1) / rb;
+                if (r1 > h) r1 = h;
+                tex_fill(dst + r0 * rb / 2, r->rk, r->clut, r0, r1);
+                if (r0 == 0) nds_hw[4]++;
+                up_tex_off = (uint32_t)r1;
+                if (r1 >= h) { up_tex_i++; up_tex_off = 0; frame_tex_up_bytes += bytes; }
                 continue;
             }
             chunk = bytes - up_tex_off;
@@ -919,15 +932,26 @@ static int vram_commit_step(void)
     return up_tex_i >= n_tex_upq && up_pal_i >= n_pal_upq;
 }
 
-void nds_gpu_vblank(void)
+static volatile int movie_blank;
+ITCM_CODE void nds_gpu_vblank(void)
 {
     if (gx_state == 2) {
-        if (!(GFX_STATUS & (1u << 27))) gx_state = 0; /* swap done */
+        if (!(GFX_STATUS & (1u << 27))) {
+            gx_state = 0; /* swap done */
+            if (movie_blank && --movie_blank == 0) REG_MASTER_BRIGHT = 0;
+        }
         return;
     }
     if (gx_state != 1) return;
     commit_vbl_acc++;
-    if (vram_commit_step()) {
+    {
+        int done = vram_commit_step(), v = REG_VCOUNT;
+        v = v >= 192 ? v - 192 : v + 71;       /* lines since the start of VBlank; 3D drawing starts at 22 */
+        if (v >= 22) nds_hw[1]++;
+        if ((uint32_t)v > nds_hw[2]) nds_hw[2] = (uint32_t)v;
+        if (!done) return;
+    }
+    {
         n_tex_upq = 0;
         n_pal_upq = 0;
         GFX_FLUSH = 0;     /* swap at the next VBlank */
@@ -976,6 +1000,36 @@ void nds_gpu_init(void)
 
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
+}
+
+/* ---------------------------------------------------------------------------------------- movies (nds_fmv.c) */
+static volatile int movie_blank;   /* screen kept black after a movie until this many frames have been swapped in */
+
+void *nds_gpu_movie_begin(void)
+{
+    while (gx_state) swiWaitForVBlank();
+    setBrightness(1, -16);
+    vramSetBankA(VRAM_A_LCD);
+    vramSetBankB(VRAM_B_LCD);
+    dmaFillWords(0, (void *)0x06800000, 256 * 1024);
+    vramSetBankA(VRAM_A_MAIN_BG_0x06000000);
+    vramSetBankB(VRAM_B_MAIN_BG_0x06020000);
+    movie_blank = 0;
+    setBrightness(1, 0);
+    return stage_buf;
+}
+
+void nds_gpu_movie_end(void)
+{
+    setBrightness(1, -16);
+    swiWaitForVBlank();
+    REG_BG2CNT = 0;
+    videoSetMode(MODE_0_3D);
+    vramSetBankA(VRAM_A_TEXTURE_SLOT0);
+    vramSetBankB(VRAM_B_TEXTURE_SLOT1);
+    tex_flush_all();
+    stage_used = 0;
+    movie_blank = 2;
 }
 
 /* ---------------------------------------------------------------------------------------- OT Walker */
@@ -1027,7 +1081,7 @@ static uint16_t dumped_cluts[64];
 static int n_dumped_cluts = 0;
 
 /* debug: screen bbox of a primitive (PS1 coords) */
-static void prim_bbox(uint32_t op, const uint32_t *w, int *bb)
+ITCM_CODE static void prim_bbox(uint32_t op, const uint32_t *w, int *bb)
 {
     int idx[4], n = 0, i;
     switch (op) {
@@ -1081,7 +1135,7 @@ static inline int uv_v(uint32_t w) { return (int)((w >> 8) & 0xff); }
 /* Texture page, CLUT and uv bounds of a textured primitive; returns 0 for anything else.
  * Updates cur_tpage the way the PS1 GPU does (textured polygons set the texpage). Both
  * passes use this, so they agree on every rectangle. */
-static int prim_tex(uint32_t op, const uint32_t *w, uint16_t *cur_tpage, PrimTex *t)
+ITCM_CODE static int prim_tex(uint32_t op, const uint32_t *w, uint16_t *cur_tpage, PrimTex *t)
 {
     int uvw[4], n = 0, i;
     switch (op) {
@@ -1245,7 +1299,7 @@ static int bind_tex_mix(const PrimTex *t, uint32_t *poly_id_ctr)
     return 1;
 }
 
-static int bind_tex(const PrimTex *t, int semi, uint32_t rgb0, uint32_t *poly_id_ctr)
+ITCM_CODE static int bind_tex(const PrimTex *t, int semi, uint32_t rgb0, uint32_t *poly_id_ctr)
 {
     int tp, abr, e, pidx, color0_trans, hlog = 0;
     uint32_t rk, tex_off, pal_off, tex_fmt;
@@ -1316,7 +1370,7 @@ static int bind_tex(const PrimTex *t, int semi, uint32_t rgb0, uint32_t *poly_id
 }
 
 /* m: brightest channel over the primitive's vertex colours (additive only). */
-static void bind_untex(int semi, int abr, int m, uint32_t *poly_id_ctr)
+ITCM_CODE static void bind_untex(int semi, int abr, int m, uint32_t *poly_id_ctr)
 {
     add_cscale = 256;
     if (semi && abr == 1) {
@@ -1361,7 +1415,7 @@ static inline int ps1_to_ds(int v, int max)
     return d > max ? max : d;
 }
 
-static void gx_set_clip(int X0, int Y0, int X1, int Y1)
+ITCM_CODE static void gx_set_clip(int X0, int Y0, int X1, int Y1)
 {
     int w, h;
     int32_t m0, m5, m12, m13;
@@ -1392,7 +1446,7 @@ static inline const uint32_t *ot_words(uint32_t ptr)
 
 /* Pass 1: apply inline VRAM loads, then pin or allocate every texture rect and CLUT the
  * frame samples. */
-static void ot_collect(uint32_t ot_addr)
+ITCM_CODE static void ot_collect(uint32_t ot_addr)
 {
     uint32_t ptr = ot_addr, steps = 0;
     uint16_t cur_tpage = 0;
@@ -1432,7 +1486,7 @@ static void ot_collect(uint32_t ot_addr)
 #define ADD_GRID 4
 static inline int lerp8(int a, int b, int f) { return a + (((b - a) * f) >> 8); }
 
-static void draw_gt4_add(const uint32_t *w, int16_t z, uint32_t *poly_id_ctr)
+ITCM_CODE static void draw_gt4_add(const uint32_t *w, int16_t z, uint32_t *poly_id_ctr)
 {
     int px[ADD_GRID + 1][ADD_GRID + 1], py[ADD_GRID + 1][ADD_GRID + 1];
     int pu[ADD_GRID + 1][ADD_GRID + 1], pv[ADD_GRID + 1][ADD_GRID + 1];
@@ -1493,7 +1547,12 @@ static void draw_gt4_add(const uint32_t *w, int16_t z, uint32_t *poly_id_ctr)
         }
 }
 
-void nds_gpu_draw_otag(uint32_t ot_addr)
+#define NDS_TICKS() ((uint16_t)TIMER_DATA(1))   /* 523656 Hz, started in nds_main.c */
+extern unsigned long nds_prof_wait_ticks, nds_prof_vcd_worst;
+static uint16_t draw_t0;
+static uint32_t draw_ticks;
+
+ITCM_CODE void nds_gpu_draw_otag(uint32_t ot_addr)
 {
     uint32_t ptr = ot_addr;
     uint32_t steps = 0;
@@ -1506,7 +1565,21 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
 
     /* Only an unfinished upload batch blocks (it owns the queues); a flushed frame waiting for
      * its swap does not, IN_USE covers both frames that can still be on screen. */
-    while (gx_state == 1) swiWaitForVBlank();
+    {
+        extern volatile int nds_where;
+        uint16_t t0 = NDS_TICKS();
+        nds_where = 3;
+        while (gx_state == 1) swiWaitForVBlank();
+        nds_where = 0;
+        nds_prof_wait_ticks += (uint16_t)(NDS_TICKS() - t0);
+        draw_t0 = NDS_TICKS();
+        {   /* sticky 3D error flags: read and acknowledge */
+            uint16_t c = GFX_CONTROL;
+            if (c & BIT(12)) nds_hw[3]++;
+            if (c & BIT(13)) nds_hw[5]++;
+            GFX_CONTROL = c;
+        }
+    }
     frame_commit_vbl = commit_vbl_acc;
     commit_vbl_acc = 0;
 
@@ -1535,7 +1608,7 @@ void nds_gpu_draw_otag(uint32_t ot_addr)
     ot_collect(ot_addr);
     if (rect_failed) {
         /* Fragmented or over budget: rebuild this frame's working set from an empty pool. */
-        frame_tex_repack++;
+        frame_tex_repack++; nds_hw[0]++;
         tex_flush_all();
         rect_failed = 0;
         frame_tex_overflow = 0;
@@ -1800,6 +1873,7 @@ untex_draw:
     }
 
     frame_poly_last = poly_count;
+    draw_ticks += (uint16_t)(NDS_TICKS() - draw_t0);
     if (n_tex_upq || n_pal_upq) {
         up_tex_i = up_pal_i = 0;
         up_tex_off = 0;
@@ -1812,10 +1886,12 @@ untex_draw:
 
     if (frame_num == 1 || frame_num == 10 || frame_num == 60 ||
         frame_num == 65 || frame_num == 70 || frame_num == 80 ||
-        (frame_num % 100) == 0 || frame_tex_overflow || frame_pal_overflow || frame_tex_repack) {
+        (frame_num % 300) == 0 || frame_tex_overflow || frame_pal_overflow || frame_tex_repack) {
         static uint32_t last_log_ms = 0;
         static unsigned int last_vb = 0;
         static unsigned int ovf_logs = 0;
+        static uint32_t last_frame = 0;
+        extern unsigned char currlevel;
         uint32_t now_ms = nds_platform_ms();
         uint32_t dt = now_ms - last_log_ms;
         unsigned int vb = nds_platform_vblanks();
@@ -1824,7 +1900,7 @@ untex_draw:
         int u8 = __builtin_popcount(frame_used_t8);
         char buf[224];
         int is_ovf = (frame_tex_overflow || frame_pal_overflow || frame_tex_repack);
-        if (!is_ovf || ovf_logs < 20) {
+        if (!is_ovf || ovf_logs < 4) {
             if (is_ovf) ovf_logs++;
             last_log_ms = now_ms;
             last_vb = vb;
@@ -1841,6 +1917,24 @@ untex_draw:
                      (unsigned long)frame_li_ms, (unsigned long)dt);
             printf("%s\n", buf);
             nds_debug_puts(buf);
+            {
+                extern volatile uint32_t nds_spu_gap_ms, nds_spu_underruns, nds_spu_ticks;
+                uint32_t t = dt ? dt * 5237u / 1000u : 1;   /* ticks per 1/100 of the interval */
+                if (!t) t = 1;
+                snprintf(buf, sizeof buf,
+                         "[hw] lvl=%d fps=%lu.%lu draw=%lu wait=%lu mix=%lu (pct) sndgap=%lums under=%lu sdworst=%lums late=%lu/%lu rp=%lu uns=%lu lines=%lu polys=%lu",
+                         (int)currlevel, (unsigned long)((frame_num - last_frame) * 1000u / (dt ? dt : 1)),
+                         (unsigned long)((frame_num - last_frame) * 10000u / (dt ? dt : 1) % 10),
+                         (unsigned long)(draw_ticks / t), (unsigned long)(nds_prof_wait_ticks / t), (unsigned long)(nds_spu_ticks / t),
+                         (unsigned long)nds_spu_gap_ms, (unsigned long)nds_spu_underruns, nds_prof_vcd_worst,
+                         (unsigned long)nds_hw[1], (unsigned long)nds_hw[2], (unsigned long)nds_hw[0], (unsigned long)nds_hw[4],
+                         (unsigned long)nds_hw[3], (unsigned long)nds_hw[5]);
+                nds_debug_puts(buf);
+                last_frame = frame_num;
+                draw_ticks = nds_prof_wait_ticks = nds_spu_ticks = 0;
+                nds_spu_gap_ms = nds_spu_underruns = nds_prof_vcd_worst = 0;
+                memset((void *)nds_hw, 0, sizeof nds_hw);
+            }
             nds_prof_vsync_calls = 0;
             nds_prof_spin_calls = 0;
             nds_prof_irq_calls = 0;

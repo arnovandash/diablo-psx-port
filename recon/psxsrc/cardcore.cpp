@@ -649,12 +649,12 @@ void CheckSavedOptions()
     option_file = GetFileNumber(0, DiabloOptionFile);
     if (option_file != -1)
 
-        PSX_OPT_LoadGame(0, option_file, 1);
+        PSX_OPT_LoadGame(0, option_file, 0);   /* port: 0 = boot, keep the enhancements (unused in retail, was 1) */
     else {
         card_active[1] = 1;
         option_file = GetFileNumber(1, DiabloOptionFile);
         if (option_file != -1)
-            PSX_OPT_LoadGame(1, option_file, 1);
+            PSX_OPT_LoadGame(1, option_file, 0);   /* port: 0 = boot, keep the enhancements (unused in retail, was 1) */
 
     }
     TSK_Kill(MemcardTask);

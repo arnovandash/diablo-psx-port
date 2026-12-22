@@ -37,6 +37,10 @@ extern "C" int sprintf(char *buf, const char *fmt, ...);
 void SaveOptions(void);
 void LoadOptions(void);
 void GetIcon(void);
+#ifdef DIABLO_PORT
+extern "C" int port_settings_export(unsigned char *out);       /* platform/settings.c */
+extern "C" void port_settings_import(const unsigned char *in);
+#endif
 
 /* Retail writable Shift-JIS titles and memory-card icon storage. */
 static char DiabloStr[11] = "\x83\x66\x83\x42\x83\x41\x83\x75\x83\x8D";
@@ -221,10 +225,12 @@ int PSX_GM_SaveGame(int card_number, char *name, char *title)
     }
 
     do {
+#ifndef DIABLO_PORT   /* the write replaces the old file once it is complete; a failed save keeps it */
         int delete_file_number = GetFileNumber(current_card, DiabloGameFile);
         if (delete_file_number != -1) {
             delete_card_file(current_card, delete_file_number);
         }
+#endif
         result = write_card_file(card_number, 0x3001, name, title, IconBuffer + 0x28, (unsigned short *)(IconBuffer + 8), savesize, SaveBuff);
         tries--;
     } while (tries != -1 && result != 0);
@@ -350,10 +356,12 @@ int PSX_CH_SaveGame(int card_number, int slot)
     CharDataStruct.spltypesave[slot] = _spltotype[options_pad];
 
     do {
+#ifndef DIABLO_PORT
         int delete_file_number = GetFileNumber(current_card, DiabloCharacterFile);
         if (delete_file_number != -1) {
             delete_card_file(current_card, delete_file_number);
         }
+#endif
         result = write_card_file(card_number, 0x3001, DiabloCharacterFile, TempStr,
                                   IconBuffer + 0x28, (unsigned short *)(IconBuffer + 8), 0x1DE0, (unsigned char *)&CharDataStruct);
         tries--;
@@ -428,6 +436,10 @@ int PSX_OPT_LoadGame(int card_number, int file, BOOL KillHandler)
 
         LoadOptions();
         SetLoadedLang((enum LANG_TYPE)ILoad());
+#ifdef DIABLO_PORT
+        if (KillHandler)   /* Load Options in the menu; 0 = the automatic load at boot, where enhancements.cfg is newer */
+            port_settings_import(tbuff);
+#endif
 
     }
     return result;
@@ -447,13 +459,18 @@ int PSX_OPT_SaveGame(int card_number, char *filename)
     tbuff = SaveBuff;
     SaveOptions();
     ISave(LANG_GetLang());
+#ifdef DIABLO_PORT
+    tbuff += port_settings_export(tbuff);
+#endif
     GetIcon();
 
     do {
+#ifndef DIABLO_PORT
         int delete_file_number = GetFileNumber(current_card, DiabloOptionFile);
         if (delete_file_number != -1) {
             delete_card_file(current_card, delete_file_number);
         }
+#endif
         result = write_card_file(card_number, 0x3001, filename, TempStr,
                                   IconBuffer + 0x28, (unsigned short *)(IconBuffer + 8), 0x1B58, SaveBuff);
         tries--;

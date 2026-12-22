@@ -51,11 +51,11 @@ Headless driver: `KEYS="7:Enter,11:v,14:v:600,40:ArrowUp:4000" node tools/browse
 (key spec `seconds:Key[:holdMs]`).
 
 ## Enhancements
-All gameplay and display enhancements live under **Options → ENHANCEMENTS** and persist in `config/enhancements.cfg`:
+All gameplay and display enhancements live under **Options → ENHANCEMENTS** and persist in `config/enhancements.cfg`. Save Options stores a copy that Load Options restores:
 - **Run in Town** (`OFF` / `ON`, default `OFF`) - double walking speed in Tristram; dungeons remain vanilla speed.
 - **Gamma** (`0.70`–`1.50`, default `1.00`) - adjustable display gamma.
 - **Buttons** (`PSX` / `ABXY`, default `PSX`) - switch in-game button prompt icons between PlayStation and Nintendo DS `ABXY` glyphs.
-- **Auto Gold Pickup** (`OFF` / `ON`, default `OFF`) - automatically pick up gold piles on or adjacent to the player's tile (when inventory has space).
+- **Auto Gold Pickup** (`OFF` / `ON`, default `ON`) - automatically pick up gold piles on or adjacent to the player's tile (when inventory has space).
 
 Display preview presets in the browser bar include Nintendo DS native `256×192` (`?res=nds&scale=3`) with a crisp 1:1 pixel font (`?font=psx` to compare against the original PSX font).
 
@@ -67,4 +67,5 @@ Stage extracted disc files from `build-web/game/stage/` into `build-nds/sdroot/d
 
 - **Status:** Playable in melonDS on bare 4 MB Main RAM: front end, Tristram and the dungeon at ~60 fps, with additive glows, see-through menus, target outlines and gamma.
 - **Audio:** music, speech streams and sound effects through a software SPU (PS1 ADPCM decoded and mixed on the ARM9 at 22 kHz, played by Maxmod).
-- **WIP:** bottom-screen touch UI (including L2/R2 touch buttons), FMV.
+- **Movies (DS):** convert them once with `python3 tools/convert_movies.py data/usa/files data/dsv` (needs ffmpeg, about 225 MB) and copy the `.DSV` files to `/diablo/` on the card. Start skips all startup movies, A, B or a tap skips one. Without the files the game skips them.
+- **WIP:** bottom-screen touch UI (including L2/R2 touch buttons); movies in the browser build.

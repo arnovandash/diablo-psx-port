@@ -65,6 +65,12 @@ void SCR_DumpClut(void);
 short PlayFMV(char *str, int w, int h);
 
 /* @0x800ACF58 COREFMV.CPP:95 */
+#if defined(DIABLO_PORT) && defined(__NDS__)
+/* DS: native player (platform/nds/source/nds_fmv.c) in place of the MDEC overlay. 2 = skipped with Start. */
+extern "C" int nds_fmv_play(const char *name);
+static short port_fmv_play(const char *name) { user_start = nds_fmv_play(name) == 2; return 0; }
+#define PlayFMVOverLay(name, w, h) port_fmv_play(name)
+#endif
 #line 94
 short PlayFMV(char *str, int w, int h)
 {
@@ -183,7 +189,9 @@ extern "C" void play_movie(char *pszMovie)
     if (FileSYS != 1) {
         for (int i = 0; i < (int)(sizeof(FmvTab) / 4); i++) {
             if (!strcmp(pszMovie, FmvTab[i].Name)) {
+#if !(defined(DIABLO_PORT) && defined(__NDS__))   /* the DS player has its own files and checks for them */
                 if (fileexists(FmvTab[i].Name))
+#endif
                     PlayFMV(FmvTab[i].Name, FmvTab[i].Width, FmvTab[i].Height);
                 SCR_DumpClut();
                 break;

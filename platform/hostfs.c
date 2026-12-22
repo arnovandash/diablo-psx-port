@@ -77,20 +77,60 @@ int hostfs_get(const char *dir, const char *name, unsigned char **data, long *si
     return 0;
 }
 
-int hostfs_put(const char *dir, const char *name, const void *data, long size)
+FILE *hostfs_open_read(const char *dir, const char *name)
+{
+    char p[160];
+    path_of(p, sizeof p, dir, name);
+    return fopen(p, "rb");
+}
+
+long hostfs_size(const char *dir, const char *name)
+{
+    FILE *f = hostfs_open_read(dir, name);
+    long n;
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    n = ftell(f);
+    fclose(f);
+    return n;
+}
+
+static void tmp_path_of(char *out, size_t n, const char *dir, const char *name)
+{
+    char p[160];
+    path_of(p, sizeof p, dir, name);
+    snprintf(out, n, "%s.tmp", p);
+}
+
+FILE *hostfs_open_write(const char *dir, const char *name)
+{
+    char tmp[170];
+    ensure_dir(dir);
+    tmp_path_of(tmp, sizeof tmp, dir, name);
+    return fopen(tmp, "wb");
+}
+
+int hostfs_close_write(FILE *f, const char *dir, const char *name, int ok)
 {
     char p[160], tmp[170];
-    FILE *f;
-    ensure_dir(dir);
     path_of(p, sizeof p, dir, name);
-    snprintf(tmp, sizeof tmp, "%s.tmp", p);
-    f = fopen(tmp, "wb");
-    if (!f) return -1;
-    if (size > 0 && fwrite(data, 1, size, f) != (size_t)size) { fclose(f); remove(tmp); return -1; }
-    if (fclose(f) != 0) { remove(tmp); return -1; }
-    if (rename(tmp, p) != 0) { remove(tmp); return -1; }
+    tmp_path_of(tmp, sizeof tmp, dir, name);
+    if (fclose(f) != 0) ok = 0;
+    if (!ok) { remove(tmp); return -1; }
+    if (rename(tmp, p) != 0) {
+        /* FAT rename does not replace an existing file (POSIX does): drop the old one first */
+        remove(p);
+        if (rename(tmp, p) != 0) { remove(tmp); return -1; }
+    }
     hostfs_sync();
     return 0;
+}
+
+int hostfs_put(const char *dir, const char *name, const void *data, long size)
+{
+    FILE *f = hostfs_open_write(dir, name);
+    if (!f) return -1;
+    return hostfs_close_write(f, dir, name, size <= 0 || fwrite(data, 1, size, f) == (size_t)size);
 }
 
 int hostfs_del(const char *dir, const char *name)

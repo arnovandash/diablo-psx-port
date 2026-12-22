@@ -110,6 +110,8 @@ void TSKF_Start(TASK *T, TSKF_ENTRY entry)
     uintptr_t top = ((uintptr_t)T->Stack + T->StackSize) & ~(uintptr_t)7u;
     uint32_t *ctx = (uint32_t *)T->TskEnv;
 
+    /* Painted so that the real stack use can be read back; the first word is the game's own end mark. */
+    { uint32_t *q = (uint32_t *)T->Stack + 1; while (q < (uint32_t *)top) *q++ = 0x5a5a5a5au; }
     memset(ctx, 0, 12 * sizeof(uint32_t));
     ctx[0] = (uint32_t)(uintptr_t)T;                       /* r4 = T */
     ctx[1] = (uint32_t)(uintptr_t)entry;                   /* r5 = entry */

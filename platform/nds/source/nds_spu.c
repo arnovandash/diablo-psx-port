@@ -5,8 +5,10 @@
  * arena was shrunk to pay for it), the 24 voices are decoded and mixed in software on the ARM9, and the mix
  * goes out as one Maxmod stream (stereo, 16-bit). The ARM7 runs the stock Maxmod core.
  *
- * Mixing runs in manual mode from nds_spu_update(), which PSX_IrqPoll calls at the game's own safe points: no
- * mixing in an IRQ (the VBlank IRQ owns a tight texture upload window), and no locking against the game.
+ * Mixing runs from the 1 ms timer interrupt every SPU_TICK_MS (nds_spu_tick), so slow frames and SD card reads
+ * cannot starve the output. It re-enables interrupts while it mixes: the VBlank interrupt owns a tight texture
+ * upload window and must be able to cut in. The game side takes spu_lock around its register and SPU RAM
+ * writes; a tick that finds the lock taken is run when the lock is released.
  *
  * Like PsyCross (the browser build's SPU), there is no ADSR and no reverb: a voice plays at its volume from key
  * on until key off (a short release) or the end of its sample. Loops follow the ADPCM block flags. */
@@ -40,7 +42,7 @@ typedef struct {
     int16_t  buf[28];
     int      pos;           /* next sample in buf; 28 = decode a block */
     int16_t  prev, cur;     /* for linear interpolation */
-    int32_t  vol_l, vol_r;  /* 0..0x3fff */
+    int32_t  vol_l, vol_r;  /* -0x3fff..0x3fff */
     int32_t  env;           /* 0..0x7fff */
     uint16_t pitch;
     uint8_t  active;        /* producing sound */
@@ -56,6 +58,17 @@ static int32_t  master_l = 0x3fff, master_r = 0x3fff;
 static uint32_t xfer_addr;
 static int      spu_started;
 
+#define SPU_TICK_MS 8
+static volatile int spu_lock, spu_busy, spu_pending;
+static void spu_mix_now(void);
+#define SPU_ENTER() (spu_lock++)
+#define SPU_LEAVE() do { if (--spu_lock == 0 && spu_pending) spu_mix_now(); } while (0)
+volatile uint32_t nds_spu_gap_ms;      /* longest time between two mixes, reset by the [hw] log line */
+volatile uint32_t nds_spu_underruns;   /* gaps longer than the output buffer */
+volatile uint32_t nds_spu_ticks;       /* time spent mixing, in NDS_TICKS units */
+extern unsigned int nds_platform_ms(void);
+#define NDS_TICKS() ((uint16_t)TIMER_DATA(1))   /* 523656 Hz, started in nds_main.c */
+
 #if NDS_SPU_DEBUG
 /* meter, printed to the debug log every 5 s: output peak, voices sounding, mixing cost */
 static int32_t  met_peak;
@@ -63,7 +76,6 @@ static int32_t  met_peak;
 #define CAP_BASE 0x70000
 uint32_t nds_spu_cap_pos;
 static uint32_t met_fill, met_samples, met_ticks, met_keyons, met_maxact, met_next_ms;
-extern unsigned int nds_platform_ms(void);
 #endif
 
 /* ------------------------------------------------------------------------------------------------- decoding */
@@ -102,6 +114,9 @@ ITCM_CODE static void voice_decode_block(Voice *v)
     }
 }
 
+
+extern int sglMasterVolume;   /* options menu, 0..255 */
+static inline int movie_vol(void) { return sglMasterVolume < 0 ? 0 : sglMasterVolume > 256 ? 256 : sglMasterVolume; }
 
 /* ------------------------------------------------------------------------------------------------- mixing */
 #define MIX_CHUNK 128
@@ -168,6 +183,46 @@ out:
     v->cur = (int16_t)cur;
 }
 
+/* Movie sound (nds_fmv.c): PCM at the output rate. */
+#define MOVIE_RING 8192   /* stereo samples, 372 ms */
+static int16_t movie_ring[2 * MOVIE_RING];
+static volatile uint32_t movie_wr, movie_rd;
+static volatile int movie_on;
+volatile uint32_t nds_spu_movie_dry;
+
+void nds_spu_movie_start(void)
+{
+    movie_on = 0;
+    movie_wr = movie_rd = nds_spu_movie_dry = 0;
+    movie_on = 1;
+}
+void nds_spu_movie_stop(void) { movie_on = 0; }
+int nds_spu_movie_space(void) { return (int)(MOVIE_RING - (movie_wr - movie_rd)); }
+int nds_spu_movie_pos(void) { return (int)movie_rd; }
+
+ITCM_CODE static void movie_mix(int n)
+{
+    uint32_t rd = movie_rd, have = movie_wr - rd;
+    int i, vol = movie_vol();
+    if ((uint32_t)n > have) { if (rd) nds_spu_movie_dry++; n = (int)have; }
+    for (i = 0; i < n; i++, rd++) {
+        const int16_t *s = &movie_ring[2 * (rd & (MOVIE_RING - 1))];
+        mix[2 * i] += (s[0] * vol) >> 8;
+        mix[2 * i + 1] += (s[1] * vol) >> 8;
+    }
+    movie_rd = rd;
+}
+
+void nds_spu_movie_push(const int16_t *pcm, int samples)
+{
+    uint32_t w = movie_wr & (MOVIE_RING - 1), first = MOVIE_RING - w;
+    if (nds_spu_movie_space() < samples) return;
+    if (first > (uint32_t)samples) first = (uint32_t)samples;
+    memcpy(&movie_ring[2 * w], pcm, first * 4);
+    memcpy(movie_ring, pcm + 2 * first, ((uint32_t)samples - first) * 4);
+    movie_wr += (uint32_t)samples;
+}
+
 ITCM_CODE static mm_word spu_stream_fill(mm_word length, mm_addr dest, mm_stream_formats format)
 {
     int16_t *out = (int16_t *)dest;
@@ -183,6 +238,7 @@ ITCM_CODE static mm_word spu_stream_fill(mm_word length, mm_addr dest, mm_stream
         memset(mix, 0, (size_t)n * 2 * sizeof(int32_t));
         for (k = 0; k < NVOICES; k++)
             if (voices[k].active) mix_voice(&voices[k], n);
+        if (movie_on) movie_mix(n);
         for (i = 0; i < n; i++) {
             int32_t l = (mix[2 * i] * master_l) >> 14, r = (mix[2 * i + 1] * master_r) >> 14;
             if (l > 32767) l = 32767; else if (l < -32768) l = -32768;
@@ -224,7 +280,45 @@ void nds_spu_init(void)
     spu_started = 1;
 }
 
-/* Called from PSX_IrqPoll: tops up the Maxmod buffer (no-op when it is full). */
+/* Tops up the Maxmod buffer. Never runs twice at once: the timer interrupt can land on the main thread's call
+ * from SPU_LEAVE. */
+static void spu_mix_now(void)
+{
+    static unsigned int last_ms;
+    unsigned int now;
+    uint16_t t0;
+    int irq = enterCriticalSection();
+    if (spu_busy || !spu_started) { leaveCriticalSection(irq); return; }
+    spu_busy = 1;
+    spu_pending = 0;
+    leaveCriticalSection(irq);
+    now = nds_platform_ms();
+    if (last_ms) {
+        uint32_t gap = now - last_ms;
+        if (gap > nds_spu_gap_ms) nds_spu_gap_ms = gap;
+        if (gap > OUT_BUF * 1000u / OUT_RATE) nds_spu_underruns++;
+    }
+    last_ms = now;
+    t0 = NDS_TICKS();
+    mmStreamUpdate();
+    nds_spu_ticks += (uint16_t)(NDS_TICKS() - t0);
+    spu_busy = 0;
+}
+
+/* From the 1 ms timer interrupt. */
+void nds_spu_tick(void)
+{
+    static int n;
+    if (++n < SPU_TICK_MS || !spu_started) return;
+    if (spu_busy) return;
+    n = 0;
+    if (spu_lock) { spu_pending = 1; return; }
+    REG_IME = 1;
+    spu_mix_now();
+    REG_IME = 0;
+}
+
+/* Called from PSX_IrqPoll: the debug meter only, mixing is interrupt driven. */
 void nds_spu_update(void)
 {
 #if NDS_SPU_DEBUG
@@ -233,7 +327,6 @@ void nds_spu_update(void)
     int i, act = 0;
     if (!spu_started) return;
     t0 = TIMER_DATA(3);
-    mmStreamUpdate();
     met_ticks += (uint16_t)(TIMER_DATA(3) - t0);
     for (i = 0; i < NVOICES; i++) act += voices[i].active;
     if ((uint32_t)act > met_maxact) met_maxact = (uint32_t)act;
@@ -251,7 +344,6 @@ void nds_spu_update(void)
         met_next_ms = now + 5000;
     }
 #else
-    if (spu_started) mmStreamUpdate();
 #endif
 }
 
@@ -277,7 +369,9 @@ unsigned int SpuWrite(unsigned char *addr, unsigned int size)
 {
     unsigned int n = size;
     if (xfer_addr + n > SPU_RAM_BYTES) n = SPU_RAM_BYTES - xfer_addr;
+    SPU_ENTER();
     if (addr) memcpy(&spu_ram[xfer_addr], addr, n);
+    SPU_LEAVE();
     xfer_addr = (xfer_addr + n) & (SPU_RAM_BYTES - 1);
     return size;
 }
@@ -285,7 +379,9 @@ unsigned int SpuWrite0(unsigned int size)
 {
     unsigned int n = size;
     if (xfer_addr + n > SPU_RAM_BYTES) n = SPU_RAM_BYTES - xfer_addr;
+    SPU_ENTER();
     memset(&spu_ram[xfer_addr], 0, n);
+    SPU_LEAVE();
     xfer_addr = (xfer_addr + n) & (SPU_RAM_BYTES - 1);
     return size;
 }
@@ -294,8 +390,12 @@ int SpuIsTransferCompleted(int flag) { (void)flag; return 1; }
 /* ------------------------------------------------------------------------------------------------- voices */
 static int32_t spu_vol(short v)
 {
-    if (v & 0x8000) return 0x3fff;   /* sweep modes: not used by the game; play at full volume */
-    return v & 0x3fff;
+    /* Fixed volume, 15-bit signed; negative plays phase-inverted. The game leaves a paused stream at -1, which is
+     * silence: it must not be taken for a sweep mode (bit 15) and played at full volume. Sweeps are not used. */
+    int32_t s = (int32_t)(int16_t)((uint16_t)v << 1) >> 1;
+    if (s > 0x3fff) s = 0x3fff;
+    if (s < -0x3fff) s = -0x3fff;
+    return s;
 }
 
 void SpuSetCommonAttr(SpuCommonAttr *attr)
@@ -309,6 +409,7 @@ void SpuSetVoiceAttr(SpuVoiceAttr *a)
 {
     int i;
     if (!a) return;
+    SPU_ENTER();
     for (i = 0; i < NVOICES; i++) {
         Voice *v = &voices[i];
         if (!(a->voice & (1u << i))) continue;
@@ -321,11 +422,13 @@ void SpuSetVoiceAttr(SpuVoiceAttr *a)
         if (a->mask & SPU_VOICE_WDSA) v->start = a->addr & (SPU_RAM_BYTES - 16);
         if (a->mask & SPU_VOICE_LSAX) v->loop = a->loop_addr & (SPU_RAM_BYTES - 16);
     }
+    SPU_LEAVE();
 }
 
 void SpuSetKey(int on_off, unsigned int voice_bit)
 {
     int i;
+    SPU_ENTER();
     for (i = 0; i < NVOICES; i++) {
         Voice *v = &voices[i];
         if (!(voice_bit & (1u << i))) continue;
@@ -354,13 +457,16 @@ void SpuSetKey(int on_off, unsigned int voice_bit)
             v->keyed = 0;
         }
     }
+    SPU_LEAVE();
 }
 
 void SpuSetKeyOnWithAttr(SpuVoiceAttr *attr)
 {
     if (!attr) return;
+    SPU_ENTER();
     SpuSetVoiceAttr(attr);
     SpuSetKey(SPU_ON, attr->voice);
+    SPU_LEAVE();
 }
 
 /* 1 = keyed on with sound (SPU_ON), 2 = released and still sounding, 0 = off. The game only tests for 1. */
