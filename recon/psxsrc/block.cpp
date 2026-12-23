@@ -711,8 +711,44 @@ void PRIM_FullScreen(int Depth);
 extern "C" void ABL_SetBlockRGBXY(RgbBlockInf *Inf, int x, int y, BOOL DoTrans);
 extern "C" void ABL_PrintPart(CPart *Part, LittleGt4 *Gt4, POLY_GT4 *Dest);
 
+/* DS: the map drawing runs from ITCM, so it does not miss the instruction cache. */
+#if defined(DIABLO_PORT) && defined(__NDS__)
+#define PORT_ITCM __attribute__((section(".itcm.text.port_block")))
+#else
+#define PORT_ITCM
+#endif
+
+#ifdef DIABLO_PORT
+/* The four corners of a block part in one go: the same integer maths as GetGCol, but the left and right
+ * edge colours are computed once per row instead of once per corner. */
+static inline int PortClamp(int v, int max) { return v < 0 ? 0 : v > max ? max : v; }
+static inline void PortRowGCol(int x0, int x1, int y, unsigned char *a, unsigned char *b, const RGBData *Data)
+{
+    int l, d;
+    l = ((y * Data->rgb_ity1.r) >> 16) + Data->rgbb.r1;
+    d = (((y * Data->rgb_ity2.r) >> 16) + Data->rgbb.r2 - l) << 10;
+    a[0] = ((x0 * d) >> 16) + l;
+    b[0] = ((x1 * d) >> 16) + l;
+    l = ((y * Data->rgb_ity1.g) >> 16) + Data->rgbb.g1;
+    d = (((y * Data->rgb_ity2.g) >> 16) + Data->rgbb.g2 - l) << 10;
+    a[1] = ((x0 * d) >> 16) + l;
+    b[1] = ((x1 * d) >> 16) + l;
+    l = ((y * Data->rgb_ity1.b) >> 16) + Data->rgbb.b1;
+    d = (((y * Data->rgb_ity2.b) >> 16) + Data->rgbb.b2 - l) << 10;
+    a[2] = ((x0 * d) >> 16) + l;
+    b[2] = ((x1 * d) >> 16) + l;
+}
+static inline void PortQuadGCol(int x0, int x1, int y0, int y1, POLY_GT4 *Gt4, const RGBData *Data)
+{
+    x0 = PortClamp(x0, 64);
+    x1 = PortClamp(x1, 64);
+    PortRowGCol(x0, x1, PortClamp(y0, 128), &Gt4->r0, &Gt4->r1, Data);
+    PortRowGCol(x0, x1, PortClamp(y1, 128), &Gt4->r2, &Gt4->r3, Data);
+}
+#endif
+
 /* @0x8008E528 BLOCK.CPP:1025 */
-void CBlocks::PrintMap(int x, int y)
+PORT_ITCM void CBlocks::PrintMap(int x, int y)
 {
     int XPos;
     int YPos;
@@ -928,10 +964,14 @@ void CBlocks::PrintMap(int x, int y)
                             DestGt4->g3 = g;
                             DestGt4->b3 = b;
                         } else {
+#ifdef DIABLO_PORT
+                            PortQuadGCol(Parts->X, Parts->X + W, 128 - Parts->Y, H + (128 - Parts->Y), DestGt4, &MyRgbData);
+#else
                             GetGCol(Parts->X, 128 - Parts->Y, &DestGt4->r0, &MyRgbData);
                             GetGCol(Parts->X + W, 128 - Parts->Y, &DestGt4->r1, &MyRgbData);
                             GetGCol(Parts->X, H + (128 - Parts->Y), &DestGt4->r2, &MyRgbData);
                             GetGCol(Parts->X + W, H + (128 - Parts->Y), &DestGt4->r3, &MyRgbData);
+#endif
                         }
                         Parts--;
                     }
@@ -958,7 +998,7 @@ void CBlocks::PrintMap(int x, int y)
 extern struct map_info dung_map[112][112];   /* @0x800E7A28 */
 
 /* @0x8008F098 BLOCK.CPP:1350 */
-void CBlocks::IterateVisibleMap(int x, int y, int (*Func)(CacheInfo *, map_info *, int, int), bool VisCheck)
+PORT_ITCM void CBlocks::IterateVisibleMap(int x, int y, int (*Func)(CacheInfo *, map_info *, int, int), bool VisCheck)
 {
     int XPos;
     int YPos;

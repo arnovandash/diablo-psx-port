@@ -207,6 +207,8 @@ ARM_GAME_OBJS := $(OBJ_DIR)/recon/psxsrc/block.cpp.o $(OBJ_DIR)/recon/psxsrc/pri
                  $(OBJ_DIR)/recon/source/lighting.cpp.o $(OBJ_DIR)/port/shim/asm/ablock.c.o
 $(ARM_GAME_OBJS): CXXFLAGS += -marm
 $(ARM_GAME_OBJS): SHIM_CFLAGS += -marm
+# The map drawing (PrintMap and the passes over the visible map): speed over size.
+$(OBJ_DIR)/recon/psxsrc/block.cpp.o: CXXFLAGS += -O2
 
 $(OBJ_DIR)/%.cpp.o: $(REPO_ROOT)/%.cpp
 	@mkdir -p $(dir $@)

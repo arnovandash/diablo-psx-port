@@ -25,42 +25,42 @@ void ABL_SetBlockRGBXY(void *Inf, int x, int y, int DoTrans)
  *   code (Dest+7) = 0x3C (GT4); if DoTrans (SXY2 != 0) and Gt4[15] bit1 clear then code |= 2 (semi-trans)
  *   corners (Dest xy at +8, +20, +32, +44): (x0,y0) (x0+W,y0) (x0,y0+H) (x0+W,y0+H), stored as s16
  *   Dest[3] (tag len) = 12 */
+/* All fields are halfword aligned (CPart is 4 byte, LittleGt4 2 byte, POLY_GT4 4 byte aligned). Plain
+ * halfword loads and stores: memcpy of a few bytes was a library call here (12 per block part). */
+typedef unsigned short __attribute__((__may_alias__)) abl_u16;
+
+#ifdef __NDS__
+__attribute__((section(".itcm.text.port_block")))
+#endif
 void ABL_PrintPart(const void *Part, const void *Gt4, void *Dest)
 {
-    const unsigned char *part = (const unsigned char *)Part;
+    const abl_u16 *part = (const abl_u16 *)Part;
+    const abl_u16 *gtw = (const abl_u16 *)Gt4;
     const unsigned char *gt4 = (const unsigned char *)Gt4;
+    abl_u16 *dstw = (abl_u16 *)Dest;
     unsigned char *dst = (unsigned char *)Dest;
-    short xoff, yoff, v;
-    unsigned int w, x, y, x1, y1, code;
+    unsigned int x, y, x1, y1, code;
 
     x = psx_gte.sz[0];
     y = psx_gte.sxy[1];
-    memcpy(&xoff, part + 4, 2);
-    memcpy(&yoff, part + 6, 2);
-    x += (unsigned)(int)xoff;
-    y -= (unsigned)(int)yoff;
+    x += (unsigned)(int)(short)part[2];
+    y -= (unsigned)(int)(short)part[3];
 
     code = 60;
     if (psx_gte.sxy[2] != 0 && (gt4[15] & 2) == 0)
         code |= 2;
     dst[7] = (unsigned char)code;
 
-    memcpy(&w, gt4 + 0, 4);
-    memcpy(dst + 12, &w, 4);
-    memcpy(&w, gt4 + 4, 4);
-    memcpy(dst + 24, &w, 4);
-    memcpy(&v, gt4 + 8, 2);
-    memcpy(dst + 36, &v, 2);
-    memcpy(&v, gt4 + 10, 2);
-    memcpy(dst + 48, &v, 2);
+    dstw[6] = gtw[0];  dstw[7] = gtw[1];    /* +12: uv0, clut */
+    dstw[12] = gtw[2]; dstw[13] = gtw[3];   /* +24: uv1, tpage */
+    dstw[18] = gtw[4];                      /* +36: uv2 */
+    dstw[24] = gtw[5];                      /* +48: uv3 */
 
     x1 = x + gt4[12];
     y1 = y + gt4[13];
-#define PUT16(off, val) do { unsigned short h_ = (unsigned short)(val); memcpy(dst + (off), &h_, 2); } while (0)
-    PUT16(8, x);   PUT16(10, y);
-    PUT16(20, x1); PUT16(22, y);
-    PUT16(32, x);  PUT16(34, y1);
-    PUT16(44, x1); PUT16(46, y1);
-#undef PUT16
+    dstw[4] = (abl_u16)x;   dstw[5] = (abl_u16)y;
+    dstw[10] = (abl_u16)x1; dstw[11] = (abl_u16)y;
+    dstw[16] = (abl_u16)x;  dstw[17] = (abl_u16)y1;
+    dstw[22] = (abl_u16)x1; dstw[23] = (abl_u16)y1;
     dst[3] = 12;
 }
