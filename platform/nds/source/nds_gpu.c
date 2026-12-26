@@ -756,6 +756,10 @@ ITCM_CODE static int pal_find(int tp, uint16_t clut)
     return -1;
 }
 
+/* Translucent polygons are not Y-sorted (GL_TRANS_MANUALSORT on every swap): the order table is a painter's
+ * order and translucent polygons do not write depth, so the DS's automatic sort drew panel backgrounds over
+ * the see-through inventory squares above them (some squares dark, the others not). */
+
 /* PS1 blends a semi-transparent textured primitive only on texels whose colour has the STP
  * bit; others stay opaque and 0x0000 is transparent. The DS blends whole polygons, so a
  * semi primitive is drawn translucent only when all its opaque colours carry STP. Mixed
@@ -997,7 +1001,7 @@ ITCM_CODE void nds_gpu_vblank(void)
     {
         n_tex_upq = 0;
         n_pal_upq = 0;
-        GFX_FLUSH = 0;     /* swap at the next VBlank */
+        GFX_FLUSH = GL_TRANS_MANUALSORT;     /* swap at the next VBlank */
         gx_state = 2;
     }
 }
@@ -1396,7 +1400,7 @@ ITCM_CODE static int bind_rect(int e, int pidx, uint16_t clut, int abr, int semi
             | TEXGEN_TEXCOORD;
 
     if (semi) {
-        /* ABR 3 is B + F/4 on the PS1; the game does not use it, so it carries the menu tag. */
+        /* ABR 3 is B + F/4 on the PS1 (occupied inventory squares) and the menu background tag: half blend. */
         static const uint8_t abr_alpha[4] = { 15, 20, 15, 16 };
         int alpha = abr_alpha[abr];
         if (abr == 2) {
@@ -1407,7 +1411,11 @@ ITCM_CODE static int bind_rect(int e, int pidx, uint16_t clut, int abr, int semi
             if (alpha > 30) alpha = 30;
             add_cscale = 0;
         }
-        GFX_POLY_FORMAT = POLY_ALPHA(alpha) | POLY_ID(1 + ((*poly_id_ctr)++ % 61)) | POLY_CULL_NONE;
+        /* The DS skips a translucent pixel over one with the same polygon ID. Menu backgrounds (abr 3 with a wide
+         * texture; the inventory's highlights are abr 3 too, from one texel) get an ID of their own, so that
+         * nothing drawn on them can collide with the cycling ones. */
+        int id = (abr == 3 && rk_wlog(rk) >= 2) ? 62 : 1 + ((*poly_id_ctr)++ % 61);
+        GFX_POLY_FORMAT = POLY_ALPHA(alpha) | POLY_ID(id) | POLY_CULL_NONE;
     } else {
         GFX_POLY_FORMAT = POLY_ALPHA(31) | POLY_ID(0) | POLY_CULL_NONE;
     }
@@ -2055,7 +2063,7 @@ untex_draw:
         up_bulk = frame_tex_repack ? 1 : 0; /* after a repack the screen is wrong anyway: no budget */
         gx_state = 1;
     } else {
-        glFlush(0);
+        glFlush(GL_TRANS_MANUALSORT);
         gx_state = 2;
     }
 
