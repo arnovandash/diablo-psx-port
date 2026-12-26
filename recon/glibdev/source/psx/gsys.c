@@ -93,7 +93,12 @@ const MEM_INFO *GSYS_GetWorkMemInfo(void)
 	--------------------------------------------------------------------------- */
 void GSYS_SetStackAndJump(void *Stack,void(*Func)(void *),void *Param)
 {
-#ifdef DIABLO_PORT
+#if defined(DIABLO_PORT) && defined(__NDS__)
+	/* DS: really switch, as on the PS1. The one caller (CreateLevel) gives the level generators their own
+	   80 KB; without it they overflowed the game task's stack and corrupted the heap below it. */
+	extern void arm9_call_on_stack(void (*fn)(void *), void *arg, void *top);   /* port/shim/tasker_arm9.S */
+	arm9_call_on_stack(Func, Param, (void *)((unsigned long)Stack & ~7UL));
+#elif defined(DIABLO_PORT)
 	/* wasm cannot repoint the C stack by hand (and the task scheduler uses fibers instead, see
 	   tasker.c): run Func on the current stack. Callers that never returned (longjmp back) still work. */
 	(void)Stack;

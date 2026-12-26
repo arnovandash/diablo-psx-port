@@ -12,7 +12,7 @@ extern int setpc_y;   /* @0x8011C0E8 */
 extern int setpc_x;   /* @0x8011C0E4 */
 extern int setpc_w;   /* @0x8011C0EC */
 extern int setpc_h;   /* @0x8011C0F0 */
-extern int nSxy[16];   /* @0x801026E8 */
+extern int nSxy[];   /* @0x801026E8 */
 extern unsigned char leveldebug;   /* @0x8011B798 */
 extern unsigned char TransList[256];   /* @0x800E7928 */
 extern unsigned char setlevel;   /* @0x8011C10E */

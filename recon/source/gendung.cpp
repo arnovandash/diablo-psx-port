@@ -72,7 +72,13 @@ map_info dung_map[112][112] = {0};
 unsigned char dung_map_r[56][56] = {0};
 unsigned char dung_map_g[56][56] = {0};
 unsigned char dung_map_b[56][56] = {0};
+#ifdef DIABLO_PORT
+/* Levels 5 to 8 use entries 4 to 19: with 16 entries, level 8 read and wrote what follows (on the DS the
+ * lighting map), so its set piece box was whatever happened to be there. */
+int nSxy[20] = {0};
+#else
 int nSxy[16] = {0};
+#endif
 
 #line 161
 void FillSolidBlockTbls()
@@ -528,5 +534,9 @@ void InitLevels()
         leveltype = DTYPE_TOWN;
         setlevel = 0;
     }
+#ifdef DIABLO_PORT
+    for (int i = 0; i < 20; i++) nSxy[i] = -1;
+#else
     for (int i = 0; i < 16; i++) nSxy[i] = -1;
+#endif
 }

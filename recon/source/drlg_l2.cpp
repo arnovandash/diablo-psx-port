@@ -64,7 +64,7 @@ static void DRLG_InitL2Vals(void);   /* @0x80148134 DRLG_L2.CPP:3057 */
 int Area_Min = 2;
 int Room_Max = 10;
 int Room_Min = 4;
-extern int nSxy[16]; /* @0x801026E8 (source/gen/externs_gendung.h) -- level-indexed exclusion box, read here */
+extern int nSxy[]; /* @0x801026E8 (source/gen/externs_gendung.h) -- level-indexed exclusion box, read here */
 
 #include "source/gen/tables_drlg_l2.h"
 

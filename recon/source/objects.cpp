@@ -875,6 +875,9 @@ void ObjSetMicro(int dx, int dy, int pn)
     ChangeBlock(dx, dy, pn);
 }
 
+#ifdef DIABLO_PORT
+extern unsigned char pMegaTiles[2736];
+#endif
 void ObjSetMini(int x, int y, int v)
 {
     long v2, v3, v4;
@@ -882,10 +885,21 @@ void ObjSetMini(int x, int y, int v)
 
     xx = 2 * x + 16;
     yy = 2 * y + 16;
+#ifdef DIABLO_PORT
+    /* The mega tile's four micro tiles, as the DRLG code reads them. The retail expression below reaches
+     * pMegaTiles from the symbol before it, which only works with the PS1 link order: here it wrote
+     * whatever follows DebugMonsters into the dungeon map (DS: halt in ConvertdPiece on level 4). */
+    const short *mt = (const short *)(pMegaTiles + (v - 1) * 8);
+    v2 = mt[1] + 1;
+    v3 = mt[2] + 1;
+    v4 = mt[3] + 1;
+    ObjSetMicro(xx, yy, mt[0] + 1);
+#else
     v2 = *(short *)((char *)DebugMonsters + 0x22 + v * 8) + 1;
     v3 = *(short *)((char *)DebugMonsters + 0x24 + v * 8) + 1;
     v4 = *(short *)((char *)DebugMonsters + 0x26 + v * 8) + 1;
     ObjSetMicro(xx, yy, *(short *)((char *)DebugMonsters + 0x20 + v * 8) + 1);
+#endif
     ObjSetMicro(xx + 1, yy, v2);
     ObjSetMicro(xx, yy + 1, v3);
     ObjSetMicro(xx + 1, yy + 1, v4);

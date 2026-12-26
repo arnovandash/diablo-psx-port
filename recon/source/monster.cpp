@@ -5023,7 +5023,11 @@ void MAI_Golum(int i)
                     int nd = md + 1;
                     j = nd & 7;
                     ok = 0;
+#ifdef DIABLO_PORT   /* retail spins here for ever when md is 0 and no direction is free (j goes 8, 1, ...) */
+                    while ((j & 7) != md && !ok) {
+#else
                     while (j != md && !ok) {
+#endif
                         j &= 7;
                         ok = DirOK(i, j);
                         if (ok)
