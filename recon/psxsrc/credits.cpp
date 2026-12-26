@@ -111,11 +111,20 @@ void InitCredits(void)
     InCredits = 5;
     CreditSubTitleNo = -1;
     CreditTitleNo = -1;
+#ifdef DIABLO_PORT
+    /* Put back what LargeFont had: the front end points it at its own large font (FeInitMainStuff), and the
+     * restore to PANEL below left every large heading after the credits drawn from the wrong sprites. */
+    TextDat *PrevDat = LargeFont.ThisDat;
+#endif
     LargeFont.SetTextDat(GM_UseTexData(0xCB));
     LFont.Set();
     DoCredits();
     LargeFont.ClearFont();
+#ifdef DIABLO_PORT
+    LargeFont.SetTextDat(PrevDat);
+#else
     LargeFont.SetTextDat(GM_UseTexData(0));
+#endif
     LFont.Set();
 }
 
