@@ -44,7 +44,13 @@ FeTable FeLoadChar2Menu = { 0, 1, 64, 8, FeInitLoadChar2Menu, McMainCharKeyCtrl,
 
 FeMenuTable FeMainMenuTable[5] = {
     { 0, 0, JustCentre, 0x4FA, NULL, &LargeFont },
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    /* The DS has one pad, so the one/two player screen is left out: New Game goes to the class menu.
+     * Two players over DS Download Play is a possible later goal. */
+    { 0, 22, JustCentre, 0x2B3, &FeNewP1ClassMenu, &LargeFont },
+#else
     { 0, 22, JustCentre, 0x2B3, &FeNewGameMenu, &LargeFont },
+#endif
     { 0, 44, JustCentre, 0x25E, &McLoadGameMenu, &LargeFont },
     { 0, 66, JustCentre, 0x2F5, &DummyMenu, &LargeFont },
     { 0, 88, JustCentre, 0x03A, &FeBackgroundMenu, &LargeFont }
@@ -561,6 +567,17 @@ void FeInitPlayer1ClassMenu(void)
     if (MemCardActive)
         MemcardOFF();
 
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    /* What the skipped player count screen did (FeInitNewGameMenu and FeNewGameMenuCtrl). */
+    if (FeEnterLang != LANG_GetLang()) {
+        FeEnterLang = LANG_GetLang();
+        FePlayerName[0][0] = 0;
+        FePlayerNameFlag[0] = 1;
+    }
+    FeChrClass[0] = -1;
+    FeNoOfPlayers = 0;
+    FePlayerNo = 0;
+#endif
 
     FePlayerClassMenuTable[1].MenuPtr = &FeNewP1NameMenu;
     FePlayerClassMenuTable[2].MenuPtr = &FeNewP1NameMenu;
