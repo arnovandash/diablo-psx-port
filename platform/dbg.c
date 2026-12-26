@@ -16,8 +16,10 @@ void host_report_error(const char *kind, const char *text, const char *file, int
     {
         char buf[160];
         extern void nds_debug_puts(const char *s);
+        extern void nds_report_fatal(const char *what);
         snprintf(buf, sizeof buf, "[FATAL] %s: file=%s line=%d text=%s", kind, file ? file : "(null)", line, text ? text : "(null)");
         nds_debug_puts(buf);
+        nds_report_fatal(kind);
     }
 #endif
 }
@@ -34,6 +36,10 @@ void host_halt(const char *why)
             extern void nds_debug_puts(const char *s);
             snprintf(buf, sizeof buf, "[HALT] %s: game halted", why);
             nds_debug_puts(buf);
+        }
+        {
+            extern void nds_report_fatal(const char *what);
+            nds_report_fatal(why);
         }
 #endif
 #ifdef __EMSCRIPTEN__

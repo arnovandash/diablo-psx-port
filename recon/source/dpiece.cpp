@@ -59,6 +59,9 @@ void FreedPiece(void)
 
 /* @0x8008287C DPIECE.CPP:113 */
 #line 112
+#if defined(DIABLO_PORT) && defined(__NDS__)
+extern "C" void nds_report_int(const char *name, int v);
+#endif
 void ConvertdPiece(void)
 {
     ASSERT(dPiece, 114);
@@ -69,6 +72,13 @@ void ConvertdPiece(void)
 
             short dp = GetDPiece(x, y);
 
+#if defined(DIABLO_PORT) && defined(__NDS__)
+            if ((unsigned short)dp > 2049) {
+                nds_report_int("bad dPiece at x", x);
+                nds_report_int("bad dPiece at y", y);
+                nds_report_int("bad dPiece value", dp);
+            }
+#endif
             ASSERT((unsigned short)dp <= 2049, 122);
 
             dung_map[x][y].dBits &= 0xF0;

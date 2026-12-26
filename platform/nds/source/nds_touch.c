@@ -43,6 +43,11 @@ static volatile uint16_t *map(void) { return (volatile uint16_t *)(0x06200000 + 
 static volatile uint16_t *tiles(void) { return (volatile uint16_t *)0x06200000; }
 
 static int action_ok(int i) { return txt_actions[i].func != 0; }
+#ifdef DIABLO_PORT_DEV
+extern int port_dev_god, port_dev_dmg;   /* GAMEPAD.CPP */
+static int title_tile, dev_shown;
+static void title_draw(const char *s);
+#endif
 
 /* GamePadTask: the action tapped since the last call, or -1. */
 int nds_touch_take(void)
@@ -138,11 +143,25 @@ static void set_color(int bank, uint16_t fill, uint16_t border, uint16_t text, u
     BG_PALETTE_SUB[bank * 16 + 4] = shadow;
 }
 
+#ifdef DIABLO_PORT_DEV
+static void title_draw(const char *s)
+{
+    static uint8_t t[256 * 8];
+    int i, next = title_tile;
+    memset(t, 0, sizeof t);
+    text_draw(t, 256, 8, 4, 0, s);
+    for (i = 0; i < 256 * 8; i++) if (t[i] == 4) t[i] = 0;
+    blit(t, 256, 8, 0, 0, &next, PAL_TITLE);
+}
+#endif
+
 void nds_touch_init(void)
 {
     enum { W = CELL_W * 8, H = CELL_H * 8 };
     uint8_t pix[W * H];
+#ifndef DIABLO_PORT_DEV
     uint8_t title[256 * 8];
+#endif
     int next = TILE_FIRST, i, x, y;
 
     for (i = 0; i < 32 * 24; i++) map()[i] = 0;
@@ -173,10 +192,16 @@ void nds_touch_init(void)
         blit(pix, W, H, cx, cy, &next, PAL_NORMAL);
         btn_pal[i] = PAL_NORMAL;
     }
+#ifdef DIABLO_PORT_DEV
+    title_tile = next;
+    title_draw("DEV  God off  Kill off  (Select+A, B)");
+    next += 32;
+#else
     memset(title, 0, sizeof title);
     text_draw(title, 256, 8, 4, 0, "DIABLO");
     for (i = 0; i < 256 * 8; i++) if (title[i] == 4) title[i] = 0;
     blit(title, 256, 8, 0, 0, &next, PAL_TITLE);
+#endif
 
     REG_BG1CNT_SUB = BG_32x32 | BG_COLOR_16 | BG_MAP_BASE(MAP_BASE) | BG_TILE_BASE(0) | BG_PRIORITY(0);
     panel_on = 1;
@@ -216,6 +241,15 @@ uint16_t nds_touch_pad(uint32_t keys)
     int down = (keys & KEY_TOUCH) != 0, i;
 
     if (!panel_on) return 0;
+#ifdef DIABLO_PORT_DEV
+    if ((port_dev_god | port_dev_dmg << 1) != dev_shown) {
+        static const char *const state[4] = {
+            "DEV  God off  Kill off  (Select+A, B)", "DEV  God ON  Kill off  (Select+A, B)",
+            "DEV  God off  Kill ON  (Select+A, B)",  "DEV  God ON  Kill ON  (Select+A, B)" };
+        dev_shown = port_dev_god | port_dev_dmg << 1;
+        title_draw(state[dev_shown]);
+    }
+#endif
     if (++refresh >= 30) {   /* the player can remap buttons in the options */
         refresh = 0;
         for (i = 0; i < NBTN; i++)

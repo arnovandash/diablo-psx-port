@@ -2,7 +2,21 @@
 # Run via: tools/nds-docker.sh make -C platform/nds libs -j8
 
 REPO_ROOT := ../..
+# Developer build (make DEV=1 rom): invincibility, one hit kills, stair teleport and level jumps.
+DEV        ?= 0
+ifeq ($(DEV),1)
+BUILD_DIR := $(REPO_ROOT)/build-nds-dev
+ROM_NAME  := diablo_nds_dev
+else
 BUILD_DIR := $(REPO_ROOT)/build-nds
+ROM_NAME  := diablo_nds
+endif
+# Hunting build (make DEV=1 BOUNDS=1 rom): every index into a declared array is checked and each bad
+# site is named once in boot.log. Bigger and slower; its own build folder.
+BOUNDS     ?= 0
+ifeq ($(BOUNDS),1)
+BUILD_DIR := $(BUILD_DIR)-bounds
+endif
 OBJ_DIR   := $(BUILD_DIR)/obj
 
 CC  := arm-none-eabi-gcc
@@ -11,6 +25,9 @@ AR  := arm-none-eabi-ar
 AS  := arm-none-eabi-gcc
 SIZE := arm-none-eabi-size
 
+# Named in the first line of boot.log; tools/nds-docker.sh passes git's description.
+BUILD_ID       ?= unknown
+
 WORK_RAM_BYTES ?= 1048576
 STACK_SCALE    ?= 2
 # Bench profiling build: PROF_SAMPLES=4096 keeps a ring of interrupted PCs (1 kHz) for tools/nds_profile.py.
@@ -18,11 +35,19 @@ STACK_SCALE    ?= 2
 PROF_SAMPLES   ?= 0
 
 ARCH_FLAGS := -march=armv5te -mtune=arm946e-s -mthumb-interwork
-THUMB_FLAGS := $(ARCH_FLAGS) -mthumb -ffunction-sections -fdata-sections
+# -g: line numbers for tools/nds_symbols.py; debug sections are not part of the ROM
+THUMB_FLAGS := $(ARCH_FLAGS) -mthumb -ffunction-sections -fdata-sections -g
 
 COMMON_DEFS := -D__NDS__ -D__BLOCKSDS__ -DARM9 -DDIABLO_PORT=1 -DDIABLO_PORT_TRACE=1 \
                -DUSE_EXTENDED_PRIM_POINTERS=0 \
+               -DPORT_BUILD_ID=\"$(BUILD_ID)\" \
                -DPORT_WORK_RAM_BYTES=$(WORK_RAM_BYTES) -DTSK_PORT_STACK_SCALE=$(STACK_SCALE)
+ifeq ($(DEV),1)
+COMMON_DEFS += -DDIABLO_PORT_DEV=1
+endif
+ifeq ($(BOUNDS),1)
+BOUNDS_FLAGS := -fsanitize=bounds-strict
+endif
 
 CPP_INCLUDES := -I$(REPO_ROOT)/port/include \
                 -I$(REPO_ROOT)/recon \
@@ -45,12 +70,12 @@ C_INCLUDES := -I$(REPO_ROOT) \
               -I$(BLOCKSDS)/libs/libnds/include
 
 CXXFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(CPP_INCLUDES) \
-            -std=gnu++98 -fsigned-char -fno-short-enums -Os -w -fpermissive -fno-exceptions -fno-rtti \
+            $(BOUNDS_FLAGS) -std=gnu++98 -fsigned-char -fno-short-enums -Os -w -fpermissive -fno-exceptions -fno-rtti \
             -Ddaylight=diablo_daylight \
             -Wno-error=return-mismatch -include $(REPO_ROOT)/port/include/port_prelude.h
 
 RECON_CFLAGS := $(THUMB_FLAGS) $(COMMON_DEFS) $(C_INCLUDES) \
-                -std=gnu89 -fsigned-char -fno-short-enums -Os -w \
+                $(BOUNDS_FLAGS) -std=gnu89 -fsigned-char -fno-short-enums -Os -w \
                 -Wno-error=implicit-function-declaration \
                 -Wno-error=incompatible-pointer-types \
                 -Wno-error=int-conversion \
@@ -127,7 +152,8 @@ PLAT_NDS_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_gpu.c \
     $(REPO_ROOT)/platform/nds/source/nds_spu.c \
     $(REPO_ROOT)/platform/nds/source/nds_fmv.c \
-    $(REPO_ROOT)/platform/nds/source/nds_touch.c
+    $(REPO_ROOT)/platform/nds/source/nds_touch.c \
+    $(REPO_ROOT)/platform/nds/source/nds_report.c
 
 PLAT_C_SRCS := \
     $(REPO_ROOT)/platform/nds/source/nds_psyq.c \
@@ -163,7 +189,7 @@ LIB_CPP := $(BUILD_DIR)/libdiablo_game_cpp.a
 LIB_C   := $(BUILD_DIR)/libdiablo_game_c.a
 ELF     := $(BUILD_DIR)/diablo_nds.elf
 MAP     := $(BUILD_DIR)/diablo_nds.map
-ROM     := $(BUILD_DIR)/diablo_nds.nds
+ROM     := $(BUILD_DIR)/$(ROM_NAME).nds
 ARM7ELF := $(BLOCKSDS)/sys/arm7/main_core/arm7_maxmod.elf
 NDSTOOL := $(BLOCKSDS)/tools/ndstool/ndstool
 ICON    := $(BLOCKSDS)/sys/icon.gif
@@ -209,6 +235,8 @@ $(ARM_GAME_OBJS): CXXFLAGS += -marm
 $(ARM_GAME_OBJS): SHIM_CFLAGS += -marm
 # The map drawing (PrintMap and the passes over the visible map): speed over size.
 $(OBJ_DIR)/recon/psxsrc/block.cpp.o: CXXFLAGS += -O2
+# its ITCM part would not fit with the checks in
+$(OBJ_DIR)/recon/psxsrc/block.cpp.o: CXXFLAGS += $(if $(filter 1,$(BOUNDS)),-fno-sanitize=bounds-strict)
 
 $(OBJ_DIR)/%.cpp.o: $(REPO_ROOT)/%.cpp
 	@mkdir -p $(dir $@)
@@ -244,6 +272,14 @@ $(OBJ_DIR)/platform/nds/source/nds_fmv.c.o: $(REPO_ROOT)/platform/nds/source/nds
 $(OBJ_DIR)/platform/nds/source/nds_touch.c.o: $(REPO_ROOT)/platform/nds/source/nds_touch.c
 	@mkdir -p $(dir $@)
 	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+$(OBJ_DIR)/platform/nds/source/nds_report.c.o: $(REPO_ROOT)/platform/nds/source/nds_report.c
+	@mkdir -p $(dir $@)
+	$(CC) $(NDS_CFLAGS) -c $< -o $@
+
+# nds_main.c carries the build line of boot.log: compile it every time.
+.PHONY: FORCE
+$(OBJ_DIR)/platform/nds/source/nds_main.c.o: FORCE
 
 # The SPU mixer runs per output sample: compile it as ARM code, not Thumb.
 $(OBJ_DIR)/platform/nds/source/nds_spu.c.o: $(REPO_ROOT)/platform/nds/source/nds_spu.c

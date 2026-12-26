@@ -137,6 +137,7 @@ static void play_io(void *arg)
         start += SAMPLES;
         if (shown < filled && heard() >= slot_at[shown % SLOTS]) tick();
         nds_alive();
+        { extern volatile uint32_t nds_progress; nds_progress++; }
         key = skip_key();
     }
     /* let the last sound out: first the mixer, then what it has buffered */
@@ -153,6 +154,7 @@ static void play_io(void *arg)
     for (i = 0; key && i < 60; i++) {
         swiWaitForVBlank();
         nds_alive();
+        { extern volatile uint32_t nds_progress; nds_progress++; }
         scanKeys();
         if (!(keysHeld() & (KEY_START | KEY_A | KEY_B | KEY_TOUCH))) break;
     }

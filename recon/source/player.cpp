@@ -22,6 +22,9 @@ static void CheckCheatStats(PlayerStruct *ptrplr);   /* @0x800650CC PLAYER.CPP:3
 static void PlrDeadItem(PlayerStruct *ptrplr, ItemStruct *itm, int xx, int yy);   /* @0x800615DC PLAYER.CPP:1987 */
 static char deathdelay2[2];   /* @0x8011C878 (SYM STAT): per-player post-death countdown, PLAYER.CPP's one .sbss static */
 #include "source/diablo.h"
+#ifdef DIABLO_PORT_DEV
+extern "C" int port_dev_dmg;   /* gamepad.cpp */
+#endif
 
 /* ---- local constants (values confirmed from the oracle / hellfire source) ---- */
 #define MAXCHARLEVEL 51
@@ -1787,6 +1790,10 @@ unsigned char PlrHitMonst(PlayerStruct *ptrplr, int m)
     if (hper > 95)
         hper = 95;
 
+#ifdef DIABLO_PORT_DEV
+    if (port_dev_dmg)
+        hit = -1;
+#endif
     if (CheckMonsterHit(m, ret))
         return ret;
 
@@ -1827,6 +1834,10 @@ unsigned char PlrHitMonst(PlayerStruct *ptrplr, int m)
             dam *= 3;
 
         dam <<= 6;
+#ifdef DIABLO_PORT_DEV
+        if (port_dev_dmg)
+            dam = monster[m]._mhitpoints;
+#endif
         if (ismyplr(ptrplr))
             monster[m]._mhitpoints -= dam;
 

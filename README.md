@@ -62,6 +62,8 @@ Display preview presets in the browser bar include Nintendo DS native `256×192`
 ```
 tools/nds-docker.sh make -C platform/nds rom -j8          # outputs build-nds/diablo_nds.nds (bare 4 MB DS Lite Main RAM)
 ```
+For testing: `make ... rom DEV=1` builds `build-nds-dev/diablo_nds_dev.nds` with cheats (hold Select: A invincible, B one hit kills, d-pad to the stairs or another level), and `BOUNDS=1` adds array index checks. `boot.log` on the card records level loads and crash reports; symbolise it with `tools/nds_symbols.py boot.log <elf>`. Soak results: `docs/soak-ledger.md`.
+
 Stage extracted disc files from `build-web/game/stage/` into `diablo/` on the SD card (for melonDS, point its DLDI SD folder sync at `build-nds/sdroot/`).
 
 - **Status:** runs on a real DS Lite on bare 4 MB Main RAM (movies, sound, saves, sleep), and in melonDS: front end, Tristram and the dungeon, with additive glows, see-through menus, target outlines and gamma. The game is paced at 30 logic steps a second; a real DS ran dungeon level 1 at 21 to 30 fps before the latest drawing optimisations, which have not been measured on hardware yet.

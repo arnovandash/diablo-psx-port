@@ -9,6 +9,7 @@
 #include <nds/arm9/peripherals/slot2.h>
 #include <fat.h>
 #include <stdio.h>
+#include <string.h>
 #include <sys/stat.h>
 
 extern void GLIB_Main(void);
@@ -22,6 +23,16 @@ extern const unsigned long port_work_ram_size;
 extern int port_nds_font;
 
 int port_play_fmv = 1;   /* nds_fmv.c */
+
+#ifndef PORT_BUILD_ID
+#define PORT_BUILD_ID "unknown"
+#endif
+#ifdef DIABLO_PORT_DEV
+#define BUILD_KIND "DEV"
+#else
+#define BUILD_KIND "release"
+#endif
+#define BUILD_LINE "diablo-psx-port NDS build=" PORT_BUILD_ID " " BUILD_KIND " " __DATE__ " " __TIME__
 
 static volatile uint32_t g_ms_ticks = 0;
 static volatile uint32_t g_vblanks = 0;
@@ -38,16 +49,10 @@ volatile int nds_where = 0;
 static volatile uint32_t g_alive_ms = 0;   /* last time the game polled its interrupts */
 void nds_alive(void) { g_alive_ms = g_ms_ticks; }
 
-/* Hang detector: no poll for HANG_MS means the game is stuck. Says where on the lower screen. */
+/* Hang detector: no interrupt poll for HANG_MS means the game is stuck (nds_report.c reports it). */
 #define HANG_MS 10000
 extern uint32_t __sp_irq[];
-static void hang_report(void)
-{
-    { extern void nds_touch_show_console(void); nds_touch_show_console(); }
-    /* the dispatcher pushed {irq bit, spsr, lr_irq} first: lr_irq - 4 is the interrupted instruction */
-    printf("\n[hang] pc=%08lx where=%d gx=%d\nms=%lu vb=%lu\n", (unsigned long)(__sp_irq[-1] - 4), nds_where,
-           nds_gpu_busy(), (unsigned long)g_ms_ticks, (unsigned long)g_vblanks);
-}
+extern void nds_watchdog_tick(uint32_t now, int hung);
 
 /* The game's tasks have stacks of 2 to 4 KB, and any of them can end up polling interrupts, reading the card or
  * writing the log; the card driver of a real flashcard needs more than the emulator's. That work runs here, as PS1
@@ -77,7 +82,6 @@ static void ms_timer_isr(void)
 #if NDS_PROF_SAMPLES
     nds_prof_pc[nds_prof_n++ % NDS_PROF_SAMPLES] = __sp_irq[-1] - 4;
 #endif
-    static int reported;
     /* Count elapsed time, not interrupts: ticks are lost while the card driver keeps interrupts off. */
     static uint16_t last;
     static uint32_t acc;
@@ -85,11 +89,7 @@ static void ms_timer_isr(void)
     acc += (uint32_t)(uint16_t)(now - last) * 1000u;
     last = now;
     while (acc >= 523656u) { acc -= 523656u; g_ms_ticks++; }
-    if (g_alive_ms && g_ms_ticks - g_alive_ms > HANG_MS) {
-        if (!reported) { reported = 1; hang_report(); }
-    } else {
-        reported = 0;
-    }
+    nds_watchdog_tick(g_ms_ticks, g_alive_ms && g_ms_ticks - g_alive_ms > HANG_MS);
     nds_spu_tick();
 }
 
@@ -228,6 +228,7 @@ void nds_lid_poll(void)
     for (i = 0; i < 120; i++) { swiWaitForVBlank(); nds_alive(); scanKeys(); if (!(keysHeld() & KEY_LID)) break; }
     nds_where = 0;
     nds_alive();
+    { extern void nds_watchdog_reset(void); nds_watchdog_reset(); }
     snprintf(b, sizeof b, "[sleep] awake, card restart %s", ok ? "ok" : "FAILED");
     nds_boot_log(b);
     printf("%s\n", b);
@@ -244,48 +245,11 @@ static void debug_puts_io(void *arg)
 }
 void nds_debug_puts(const char *s) { nds_call_io(debug_puts_io, (void *)(uintptr_t)s); }
 
-/* Crash logger: registers plus words on the stack that look like code addresses (candidate
- * return addresses), on screen and appended to boot.log, for addr2line against the ELF. */
-extern char __text_start[], __text_end[];
-static int looks_like_code(uint32_t v)
-{
-    uint32_t a = v & ~1u;
-    return a >= (uint32_t)(uintptr_t)__text_start && a < (uint32_t)(uintptr_t)__text_end;
-}
-
-static void crash_handler(void)
-{
-    static char buf[200];
-    const uint32_t *r = (const uint32_t *)exceptionRegisters;
-    const uint32_t *sp = (const uint32_t *)(uintptr_t)r[13];
-    int i, n = 0, len;
-    { extern void nds_touch_show_console(void); nds_touch_show_console(); }
-    snprintf(buf, sizeof buf, "[crash] pc=%08lx lr=%08lx sp=%08lx r0=%08lx r1=%08lx r2=%08lx r3=%08lx",
-             (unsigned long)r[15], (unsigned long)r[14], (unsigned long)r[13],
-             (unsigned long)r[0], (unsigned long)r[1], (unsigned long)r[2], (unsigned long)r[3]);
-    printf("%s\n", buf);
-    nds_boot_log(buf);
-    len = snprintf(buf, sizeof buf, "[crash] stack:");
-    if ((uintptr_t)sp >= 0x02000000u && (uintptr_t)sp < 0x03000000u + 0x8000u) {
-        for (i = 0; i < 256 && n < 12; i++) {
-            if (looks_like_code(sp[i])) {
-                len += snprintf(buf + len, sizeof buf - (size_t)len, " %08lx", (unsigned long)sp[i]);
-                n++;
-            }
-        }
-    }
-    printf("%s\n", buf);
-    nds_boot_log(buf);
-    nds_log_flush();
-    for (;;) { }
-}
-
 int main(void)
 {
     struct stat st;
 
-    defaultExceptionHandler();
-    setExceptionHandler(crash_handler);
+    { extern void nds_report_init(void); nds_report_init(); }
     lcdMainOnTop();
     videoSetModeSub(MODE_0_2D);
     vramSetBankH(VRAM_H_SUB_BG);
@@ -302,8 +266,8 @@ int main(void)
     timerStart(0, ClockDivider_64, TIMER_FREQ_64(1000), ms_timer_isr);
     irqSet(IRQ_VBLANK, vblank_isr);
 
-    printf("[boot] diablo-psx-port NDS (M1B)\n");
-    fprintf(stderr, "[boot] diablo-psx-port NDS (M1B)\n");
+    printf("[boot] %s\n", BUILD_LINE);
+    fprintf(stderr, "[boot] %s\n", BUILD_LINE);
     printf("[boot] work ram %p..%p\n",
            (void *)port_work_ram,
            (void *)(port_work_ram + port_work_ram_size));
@@ -342,9 +306,13 @@ int main(void)
     fprintf(stderr, "[fat] mounted, vcd.idx %ld B\n", (long)st.st_size);
 
     {
-        FILE *f = fopen("fat:/diablo/boot.log", "w");
+        FILE *f;
+        /* the last run's log survives one restart (FAT rename does not replace) */
+        remove("fat:/diablo/boot_prev.log");
+        rename("fat:/diablo/boot.log", "fat:/diablo/boot_prev.log");
+        f = fopen("fat:/diablo/boot.log", "w");
         if (f) {
-            fputs("[boot] diablo-psx-port NDS (M1B)\n", f);
+            fprintf(f, "[boot] %s\n", BUILD_LINE);
             fclose(f);
             g_boot_log_ready = 1;
         }

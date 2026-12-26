@@ -1750,6 +1750,7 @@ __attribute__((noinline)) static void frame_log(uint32_t poly_count)
 
 ITCM_CODE void nds_gpu_draw_otag(uint32_t ot_addr)
 {
+    { extern volatile uint32_t nds_progress; nds_progress++; }
     uint32_t ptr = ot_addr;
     uint32_t steps = 0;
     uint32_t poly_count = 0;

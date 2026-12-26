@@ -32,6 +32,9 @@ extern int nummissiles;
 extern unsigned char ManashieldFlag;
 extern unsigned char ManashieldFlag2;
 extern unsigned char MissilePreFlag;
+#ifdef DIABLO_PORT_DEV
+extern "C" int port_dev_dmg;   /* gamepad.cpp */
+#endif
 
 /* Retail MISSILES.DATA, in source-owned declaration order. */
 int XDirAdd[8] = { 1, 0, -1, -1, -1, 0, 1, 1 }; /* @0x801029D8 */
@@ -838,6 +841,10 @@ unsigned char MonsterMHit(int pnum, int m, int mindam, int maxdam, int dist, int
         hper = 95;
     if (monster[m]._mmode == MM_STONE)
         hit = 0;
+#ifdef DIABLO_PORT_DEV
+    if (port_dev_dmg)
+        hit = -1;
+#endif
     if (CheckMonsterHit(m, ret))
         return ret;
     else if (hit < hper) {
@@ -857,6 +864,10 @@ unsigned char MonsterMHit(int pnum, int m, int mindam, int maxdam, int dist, int
             dam <<= 6;
         if (resist)
             dam >>= 2;
+#ifdef DIABLO_PORT_DEV
+        if (port_dev_dmg)
+            dam = monster[m]._mhitpoints;
+#endif
         monster[m]._mhitpoints -= dam;
         if (plr[pnum]._pIFlags & 0x100 /* ISPL_NOHEALMON */)
             monster[m]._mFlags |= 0x8 /* MFLAG_NOHEAL */;
@@ -3919,6 +3930,61 @@ void MI_Teleport(int i)
     if (plr[id ^ 1].plractive)
         PlacePlayer(id ^ 1, plr[id]._px, plr[id]._py, 0);
 }
+
+#ifdef DIABLO_PORT_DEV
+/* Developer build: put player one on a free tile beside the stairs, so that walking onto them still
+ * goes through the game's own trigger. The move itself is MI_Teleport's. */
+void StartStand(int pnum, int dir);   /* player.cpp */
+/* The free tile nearest to (tx, ty), not the tile itself, within four steps: move player one there. */
+int port_dev_goto(int tx, int ty)
+{
+    struct CBlocks *gblocks = (struct CBlocks *)BL_GetCurrentBlocks();
+    int r, dx, dy, x, y;
+
+    if (!gblocks)
+        return 0;
+    for (r = 1; r <= 4; r++)
+        for (dy = r; dy >= -r; dy--)
+            for (dx = r; dx >= -r; dx--) {
+                x = tx + dx;
+                y = ty + dy;
+                if ((!dx && !dy) || x < 1 || y < 1 || x > 110 || y > 110 || !PosOkPlayer(0, x, y))
+                    continue;
+                ClrPlrPath(0);
+                PlrClrTrans(plr[0]._px, plr[0]._py);
+                plr[0]._px = plr[0]._poldx = x;
+                plr[0]._py = plr[0]._poldy = y;
+                plr[0]._pxoff = plr[0]._pyoff = 0;
+                StartStand(0, plr[0]._pdir);
+                PlrDoTrans(x, y);
+                WorldToOffset(0, (x << 3) | 4, (y << 3) | 4);
+                if (leveltype) {
+                    light_fix(plr[0]._plid);
+                    ChangeLightXY(plr[0]._plid, x, y);
+                    light_fix(plr[0]._plid);
+                    ChangeVisionXY(plr[0]._pvid, x, y);
+                }
+                ViewX = x - ScrollInfo._sdx;
+                ViewY = y - ScrollInfo._sdy;
+                gplayer->SetScrollTarget(plr[0], *gblocks);
+                gblocks->MoveToScrollTarget();
+                return 1;
+            }
+    return 0;
+}
+
+void port_dev_to_stairs(int down)
+{
+    for (int i = 0; i < numtrigs; i++) {
+        int m = trigs[i]._tmsg;
+        /* 0x42 next level, 0x43 previous, 0x44 return from a quest area */
+        if (down ? m != 0x42 : m != 0x43 && m != 0x44)
+            continue;
+        if (port_dev_goto(trigs[i]._tx, trigs[i]._ty))
+            return;
+    }
+}
+#endif
 
     /* PSX drops the `SetMissAnim(i, MF_STONE)` call the PC twin has here -- confirmed absent from
      * the raw oracle (no jal at all in this branch, just the mirange write). */

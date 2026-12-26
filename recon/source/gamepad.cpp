@@ -1068,6 +1068,91 @@ void GamePad::Handle(void)
 #if defined(DIABLO_PORT) && defined(__NDS__)
 extern "C" int nds_touch_take(void);
 #endif
+#ifdef DIABLO_PORT_DEV
+/* Developer build. Hold Select, then: A invincible, B one hit kills, d-pad Right/Left to the stairs
+ * down/up, d-pad Down/Up to the next/previous level. */
+extern "C" { int port_dev_god, port_dev_dmg; }
+/* Bench: written over the socket to check that each kind of failure reaches boot.log. */
+extern "C" { volatile int port_dev_fault; }
+#ifdef __NDS__
+extern "C" { void DBG_Error(char *Text, char *File, int Line); void PSX_IrqPoll(void); }
+#endif
+int port_dev_level;   /* taken by CheckTriggers (trigs.cpp): 1 next level, 2 previous */
+void port_dev_to_stairs(int down);   /* missiles.cpp */
+int port_dev_goto(int x, int y);
+void pad_func_select(int pnum);   /* padfuncs.cpp */
+/* Bench: written over the socket to move next to a monster, object, item or towner: x | y << 8 | 1 << 16. */
+extern "C" { volatile int port_dev_warp; }
+
+/* Once a game frame for player one; true while Select is held, so the game ignores the buttons. */
+static int port_dev_run(void)
+{
+    CPad *pad;
+    int down;
+#ifdef __NDS__
+    if (port_dev_fault) {
+        int f = port_dev_fault;
+        port_dev_fault = 0;
+        if (f == 1) DBG_Error(0, "dev fault test", 1);
+        if (f == 2) *(volatile int *)0xC0000000 = 1;
+        if (f == 5) *(volatile int *)0 = 0;
+        if (f == 3) for (;;) { }
+        if (f == 4) for (;;) PSX_IrqPoll();
+    }
+#endif
+    if (FeFlag || !plr[0].plractive || IsGameLoading() || plr[0]._pmode == PM_DEATH)
+        return 0;
+    if (port_dev_god) {
+        plr[0]._pInvincible = 1;
+        plr[0]._pHitPoints = plr[0]._pMaxHP;
+        plr[0]._pHPBase = plr[0]._pMaxHPBase;
+        plr[0]._pMana = plr[0]._pMaxMana;
+        plr[0]._pManaBase = plr[0]._pMaxManaBase;
+    }
+    if (port_dev_warp) {
+        int w = port_dev_warp;
+        port_dev_warp = 0;
+        port_dev_goto(w & 0xff, (w >> 8) & 0xff);
+    }
+    pad = PAD_GetPad(0, 0);
+    {
+        /* Select alone still opens the game's options menu (save, load, quit): passed on when it is let go
+         * without another button. */
+        static int held, used;
+        if (optionsflag)
+            return 0;
+        if (!(pad->GetCur() & 0x20)) {   /* Select */
+            if (held && !used)
+                pad_func_select(0);
+            held = 0;
+            return 0;
+        }
+        if (!held) {
+            held = 1;
+            used = 0;
+        }
+        if (pad->GetDown() & 0x14f)
+            used = 1;
+    }
+    down = pad->GetDown();
+    if (down & 0x40) {             /* A */
+        port_dev_god = !port_dev_god;
+        if (!port_dev_god)
+            plr[0]._pInvincible = 0;
+    }
+    if (down & 0x100)              /* B */
+        port_dev_dmg = !port_dev_dmg;
+    if (down & 0x8)
+        port_dev_to_stairs(1);
+    if (down & 0x4)
+        port_dev_to_stairs(0);
+    if (down & 0x2)
+        port_dev_level = 1;
+    if (down & 0x1)
+        port_dev_level = 2;
+    return 1;
+}
+#endif
 static void GamePadTask(struct TASK *T)
 {
     int omp, oms;
@@ -1088,6 +1173,9 @@ static void GamePadTask(struct TASK *T)
                     (plr[0]._pHitPoints >> 6) > 0 && txt_actions[a].func)
                     ((void (*)(int))txt_actions[a].func)(0);
             }
+#endif
+#ifdef DIABLO_PORT_DEV
+            if (!port_dev_run())
 #endif
             GPad1.Handle();
         }

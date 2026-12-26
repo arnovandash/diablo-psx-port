@@ -371,6 +371,13 @@ BOOL GAL_AddMemType(MEM_INIT_INFO *M)
 	Returns:	A handle to memory if succesful
 				NULL_HANDLE if failed
 	--------------------------------------------------------------------------- */
+/* DS: say in boot.log when an allocation fails: not every caller checks. */
+#if defined(DIABLO_PORT) && defined(__NDS__)
+extern void nds_report_int(const char *name, int v);
+#define ALLOC_FAILED(size) (nds_report_int("GAL_Alloc FAILED, bytes", (int)(size)), NULL_HANDLE)
+#else
+#define ALLOC_FAILED(size) NULL_HANDLE
+#endif
 MHANDLE GAL_Alloc(U32 Size,U32 Type,char *Name)
 {
 	MEM_HDR *			Block;
@@ -399,7 +406,7 @@ MHANDLE GAL_Alloc(U32 Size,U32 Type,char *Name)
 	if (!(M=GetMemInitInfoBlockFromType(Type)))
 		{
 		GSetError(ERR_GAL_INVALID_MEM_TYPE);
-		return NULL_HANDLE;
+		return ALLOC_FAILED(Size);
 		}
 
 
@@ -419,19 +426,19 @@ MHANDLE GAL_Alloc(U32 Size,U32 Type,char *Name)
 			/* Yes, it could be worth it so lets try */
 
 			if (!GAL_DefragMem(Type))
-				return NULL_HANDLE;
+				return ALLOC_FAILED(Size);
 			else
 				{
 				/* Sucessfully defraged, now try again */
 
 				if (!(Block=FRoute(M->Empty,FullSize)))
 					{
-					return NULL_HANDLE;
+					return ALLOC_FAILED(Size);
 					}
 				}
 			}
 		else
-			return NULL_HANDLE;
+			return ALLOC_FAILED(Size);
 		}
 
 	/* Take it out of the empty list */

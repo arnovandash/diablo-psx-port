@@ -27,6 +27,7 @@ static void timeout_cursor(unsigned char bTimeout);   /* @0x80039DB0 DIABLO.CPP:
 static void game_loop(unsigned char bStartup);   /* @0x80039E58 DIABLO.CPP:3317 */
 static void plr_encrypt(unsigned char bEncrypt);   /* @0x80039EC0 DIABLO.CPP:3516 */
 #include "source/diablo.h"
+#include "port_trace.h"
 
 #define MAX_PLRS 2
 
@@ -503,11 +504,22 @@ void CreateLevel(int lvldir)
     TempStack = (unsigned char *)GAL_Lock(hnd);
     if (!TempStack)
         DBG_Error(0, "source/DIABLO.cpp", 0x9D2);
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    { for (int i = 0; i < 0x14000 / 4; i++) ((unsigned long *)TempStack)[i] = 0x5a5a5a5aUL; }
+    unsigned long *stackbase = (unsigned long *)TempStack;
+#endif
     TempStack = TempStack + 0x13FFC;
     if (!setjmp(CreateEnv)) {
         Passedlvldir = lvldir;
         GSYS_SetStackAndJump(TempStack, LoCreateLevel, 0);
     }
+#if defined(DIABLO_PORT) && defined(__NDS__)
+    {
+        int i = 0;
+        while (i < 0x14000 / 4 && stackbase[i] == 0x5a5a5a5aUL) i++;
+        nds_report_int("level generator stack used", 0x14000 - i * 4);
+    }
+#endif
     if (!GAL_Free(hnd))
         DBG_Error(0, "source/DIABLO.cpp", 0x9DD);
 }
@@ -721,6 +733,7 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
 {
     int i, j;
 
+    PORT_STAGE("begin");
     AllocdPiece();
     mydflags = (unsigned char *)Tmalloc(0x640);
     if (setseed)
@@ -728,8 +741,10 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
     music_stop();
     SetCursor(1);
     SetRndSeed(glSeedTbl[currlevel]);
+    PORT_STAGE("sound bank");
     SND_LoadBank(currlevel);
     MakeLightTable();
+    PORT_STAGE("level graphics");
     LoadLvlGFX();
     ClearOutDungeonMap();
 
@@ -754,13 +769,17 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
     if (!setlevel) {
         unsigned char visited;
 
+        PORT_STAGE("create level");
         CreateLevel(lvldir);
+        PORT_STAGE("solid tables");
         FillSolidBlockTbls();
         SetRndSeed(glSeedTbl[currlevel]);
 
         if (leveltype) {
+            PORT_STAGE("monster types");
             GetLevelMTypes();
             SetRndSeed(glSeedTbl[currlevel]);
+            PORT_STAGE("themes");
             InitThemes();
             LoadAllGFX();
         }
@@ -792,10 +811,13 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
                 HoldThemeRooms();
                 GetRndSeed();
                 ConvertdPiece();
+                PORT_STAGE("monsters");
                 InitMonsters();
                 GetRndSeed();
+                PORT_STAGE("objects and items");
                 InitObjects();
                 InitItems(0);
+                PORT_STAGE("theme rooms");
                 CreateThemeRooms();
                 GetRndSeed();
                 InitMissiles();
@@ -807,10 +829,13 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
                 HoldThemeRooms();
                 glMid1Seed[currlevel] = GetRndSeed();
                 ConvertdPiece();
+                PORT_STAGE("monsters");
                 InitMonsters();
                 glMid2Seed[currlevel] = GetRndSeed();
+                PORT_STAGE("objects and items");
                 InitObjects();
                 InitItems(1);
+                PORT_STAGE("theme rooms");
                 CreateThemeRooms();
                 glMid3Seed[currlevel] = GetRndSeed();
                 InitMissiles();
@@ -834,8 +859,10 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
         ResyncQuests();
     } else {
         Lsaveplrpos();
+        PORT_STAGE("set map");
         LoadSetMap();
         FillSolidBlockTbls();
+        PORT_STAGE("set map monsters");
         GetLevelMTypes();
         InitMonsters();
         InitItems(1);
@@ -855,6 +882,7 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
     }
 
     myplr = 0;
+    PORT_STAGE("micros and players");
     if (leveltype)
         SetDungeonMicros();
     InitLightMax();
@@ -893,6 +921,7 @@ void LoadGameLevel(unsigned char firstflag, int lvldir)
         ProcessLightList();
         ProcessVisionList();
     }
+    PORT_LOAD_DONE();
 }
 
 #line 3162
@@ -909,6 +938,20 @@ enum GM_SPEEDS GetSpeed(void)
 }
 
 #if defined(DIABLO_PORT) && defined(__NDS__)
+/* platform/nds/source/nds_report.c: what the game is doing, for boot.log */
+extern "C" void port_state_get(int *v)
+{
+    v[0] = plr[0]._pClass;
+    v[1] = currlevel;
+    v[2] = setlevel;
+    v[3] = setlvlnum;
+    v[4] = leveltype;
+    v[5] = plr[0]._px;
+    v[6] = plr[0]._py;
+    v[7] = plr[0]._pmode;
+    v[8] = plr[0]._pHitPoints >> 6;
+    v[9] = currlevel >= 0 && currlevel < 17 ? (int)glSeedTbl[currlevel] : 0;
+}
 extern "C" void nds_logic_begin(int frames);   /* nds_gpu.c: [hw] logic share and game speed */
 extern "C" void nds_logic_end(void);
 #endif

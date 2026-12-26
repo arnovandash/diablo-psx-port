@@ -770,6 +770,9 @@ static BOOL CheckTrigLevel(int level)
 extern "C" int port_dbg_poll(void);   /* platform/dbg.c: debug commands from the browser console */
 extern "C" void port_dbg_pos(int lvl, int wx, int wy, int mode);
 void port_dbg_talk(int type);   /* towners.cpp */
+#ifdef DIABLO_PORT_DEV
+extern int port_dev_level;   /* gamepad.cpp */
+#endif
 enum GM_SPEEDS { GM_SPEED_NORMAL_ = 0 };
 void SetSpeed(enum GM_SPEEDS Speed);   /* diablo.cpp */
 #endif
@@ -779,6 +782,14 @@ void CheckTriggers(int pnum)
 #ifdef DIABLO_PORT
     if (pnum == myplr) {
         int cmd = port_dbg_poll();
+#ifdef DIABLO_PORT_DEV
+        if (port_dev_level) {
+            /* Not out of a quest area (leave by its own exit), and not past town or level 16. */
+            if (!setlevel && (port_dev_level == 1 ? currlevel < 16 : currlevel > 0))
+                cmd = port_dev_level;
+            port_dev_level = 0;
+        }
+#endif
         port_dbg_pos(currlevel, plr[pnum].WorldX, plr[pnum].WorldY, plr[pnum]._pmode);
         if (cmd == 1) { FadeGameOut(); StartNewLvl(myplr, WM_DIABNEXTLVL, currlevel + 1); return; }
         if (cmd == 4 || cmd == 5) { SetSpeed(cmd == 4 ? (enum GM_SPEEDS)1 : (enum GM_SPEEDS)0); return; }   /* debug: the in-game game speed option */
