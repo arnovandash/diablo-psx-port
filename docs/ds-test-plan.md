@@ -61,6 +61,8 @@ Every few seconds the log has a `[hw]` line. The fields that matter:
 - [ ] Look for the floor or wall tile glitch you saw before. **If you see it: photo, level number, and where.**
 - [ ] Listen during level loads: does the sound stutter or just stop?
 - [ ] Open a quest area (Skeleton King tomb, poisoned water) if the game gives you one.
+- [ ] Unique items (for example the Butcher's Cleaver): look at one on the floor, pick it up, select it in the
+      inventory and at Griswold. An earlier build crashed here.
 
 ### E. Endurance and hardware
 - [ ] Close the lid for a minute in town, in the dungeon and during a speech; the game and the sound come back,

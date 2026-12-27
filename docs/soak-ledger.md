@@ -69,11 +69,26 @@ Harness faults seen on the final build (not the game):
 - Spells 16, 17, 22 and 25 halt with `bad spell cast` (`do_spell_anim`). The PSX game has no book, scroll or
   animation for them, so only a memory poke can select them. Not reachable in play.
 
+## Second round, 2026-12-27 (emulator)
+
+Covered what the first round left out: shop trades with the values checked, identify, repair, recharge, healer,
+Wirt, equip and unequip, a book, a town portal from the belt, the Lazarus quest from the staff to the report,
+real fights and levelling without one hit kills, stairs on foot to level 5 and back, lid sleep with save and load
+after it, and one 35 minute session (188 level loads, no leak in the free memory figures).
+
+Found and fixed: a data abort on **every unique item** (`MakeItemStr` returned a local; `-w` hid the warning), the
+belt list not using a scroll, a missing arrow picture in help texts and swapped X/B badges.
+
+A full build with `-Wreturn-local-addr -Waggressive-loop-optimizations` showed no other returned local. It did show
+two loops that read one element past an array (`drlg_l2.cpp` pass 3, above, and the store line drawing in
+`stores.cpp`, `stext[i + 1]`); both behave with this compiler and are left.
+
+Harness note: after a quit to the menu the attract movie starts, so a random input run that quits and then waits
+for a level reports "did not load". That is not a game fault.
+
 ## Not covered
 
 - A real DS: everything here ran on the melonDS bench.
-- Playing through without the developer cheats. The descents use stairs teleport and stronger characters.
-- Quest content beyond entering and leaving the quest areas; Lazarus and the portal to him; quest rewards.
-- Sound, movies' picture quality, sleep, two players, a long session without restarting.
-- Item use is only random input on the inventory, belt and ground; no scripted check of equipping, identifying,
-  repairing or selling a particular item, and no check of the values after shop trades.
+- A whole game played by hand, start to end.
+- Every quest reward and every unique item by name.
+- The dungeon tile glitch once reported: never seen on the bench.
