@@ -131,6 +131,18 @@ void UPDATEPROGRESS(int inc)
     } else {
 
 
+#ifdef DIABLO_PORT
+        /* The level generators call this once per retry. Retail sleeps 4 frames a call, so a seed with hundreds of
+         * retries spent 13 s and more waiting behind a bar that was already full. Move the bar as far, but give the
+         * loading screen one frame a call, and none once the bar is full. */
+        if (!BootScreen) {
+            if (progress < 256) {
+                progress += inc * 4;
+                TSK_Sleep(1);
+            }
+            return;
+        }
+#endif
         for (int i = 0; i < inc * 4; i++) {
 
             progress++;
