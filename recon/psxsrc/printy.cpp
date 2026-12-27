@@ -11,6 +11,12 @@
 extern "C" {
 extern int port_nds_font;
 extern int port_btn_icons;
+/* Font frames that are pictures, not letters: the pad buttons and the d-pad arrows '.' is switched to
+ * (inventory "equip" help, belt cross). The DS font must not draw its own letter over these. */
+static int port_icon_frame(int frm)
+{
+    return (frm >= 0x73 && frm <= 0x7A) || (frm >= 0x7F && frm <= 0x82);
+}
 int nds_font_handles(unsigned char c);
 int nds_font_char_width(unsigned char c);
 void nds_font_fill_ft4(POLY_FT4 *ft4, int Cx, int Cy, unsigned char c, unsigned char R, unsigned char G, unsigned char B);
@@ -154,7 +160,7 @@ int CFont::PrintChar(unsigned short Cx, unsigned short Cy, unsigned char C, unsi
     }
     if (port_nds_font && this == &MediumFont && nds_font_handles(C)) {
         int frm = GetCharFrameNum(C);
-        if (frm < 0x73 || frm > 0x7A) {
+        if (!port_icon_frame(frm)) {
             Cw = nds_font_char_width(C);
             if (C != ' ' && Cw > 0) {
                 PRIM_GetPrim(&CharFt4);
@@ -565,7 +571,7 @@ int CFont::GetCharWidth(unsigned char ch)
         return nds_btn_width(ch);
     if (port_nds_font && this == &MediumFont && nds_font_handles(ch)) {
         int frm = GetCharFrameNum(ch);
-        if (frm < 0x73 || frm > 0x7A)
+        if (!port_icon_frame(frm))
             return nds_font_char_width(ch);
     }
 #endif
