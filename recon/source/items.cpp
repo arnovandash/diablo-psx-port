@@ -4040,7 +4040,13 @@ char *MakeItemStr(ItemStruct *ItemPtr, unsigned short ItemNo, unsigned short Max
 {
     int PreIdx, SufIdx;
     char PreStr[64];
+#ifdef DIABLO_PORT
+    /* unique items return this buffer. The retail game returns a local (it survives on the PS1 by luck);
+     * GCC 8 and later turn such a return into NULL, and the DS crashed on every unique item name. */
+    static char ItemStr[64];
+#else
     char ItemStr[64];
+#endif
     char SufStr[64];
     char ltstr[64];
 
