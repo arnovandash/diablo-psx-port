@@ -297,9 +297,12 @@ int nds_btn_width(unsigned char c)
 void nds_btn_fill_ft4(POLY_FT4 *ft4, int Cx, int Cy, unsigned char c)
 {
     nds_font_ensure_uploaded();
+    /* The game's help strings show Triangle where Cross goes back (mask 0x100, DS B) and Cross where Triangle
+     * uses an item (mask 0x200, DS X), so those two badges follow what the button does. CTRL.CPP get_key_pad
+     * swaps its glyphs to match. */
     int idx = 0; /* 0x5F = Circle -> A */
-    if (c == 0x24) idx = 1;      /* Cross -> B */
-    else if (c == 0x3E) idx = 2; /* Triangle -> X */
+    if (c == 0x24) idx = 2;      /* "use" -> X */
+    else if (c == 0x3E) idx = 1; /* "back" -> B */
     else if (c == 0x3C) idx = 3; /* Square -> Y */
 
     setPolyFT4(ft4);

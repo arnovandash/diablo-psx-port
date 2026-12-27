@@ -123,10 +123,19 @@ char *get_action_str(int pval, int combo)
 
 /* @0x8009C728 CTRL.CPP:360 */
 #line 359
+#ifdef DIABLO_PORT
+extern "C" { extern int port_btn_icons; }
+#endif
 int get_key_pad(int n)
 {
     int i;
     pad_assigns *pa = pad_txt;
+#ifdef DIABLO_PORT
+    /* With ABXY badges the two glyphs below change places (platform/nds_font.c), so the entries that name
+     * buttons by mask change places too. */
+    pad_txt[2].font_num = port_btn_icons ? '$' : '>';   /* mask 0x200, Triangle / X */
+    pad_txt[3].font_num = port_btn_icons ? '>' : '$';   /* mask 0x100, Cross / B */
+#endif
 
     for (i = 0; i < 14; i++) {
 
