@@ -379,11 +379,25 @@ void GamePad::RunFunc(int pad)
 }
 
 /* --------------------------------------------------------------------- */
+#ifdef DIABLO_PORT
+void pad_func_Use_Item(int pnum);   /* padfuncs.cpp */
+#endif
 /* case body order == retail layout */
 void GamePad::ButtonDown(int button)
 {
     switch (button) {
     case 0x40:
+#ifdef DIABLO_PORT
+        /* The beginner layout has no "use item" button, and the DS touch panel opens the belt list in any layout:
+         * A uses the selected item then (B still closes the list). */
+        if (pad_up_action == select_belt_item && !pad_up_button) {
+            pad_func_Use_Item(pnum);
+            if (!_SpdBeltSelFlag[pnum]) {
+                pad_up_action = 0;
+                allow_walking = 1;
+            }
+        } else
+#endif
         if (pad_up_action == select_belt_item) {
             PlaySFX(0x33);
             pad_up_action = 0;
