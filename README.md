@@ -45,7 +45,7 @@ tools/serve.sh                                          # http://localhost:8080/
 ```
 Keyboard: Enter = Start, V = Circle (select/confirm, interact), Z = Triangle (back), C = Cross, X = Square,
 arrow keys = D-pad, Space = Select. Click the page once first so it has keyboard focus. New game: Enter at the title,
-V on NEW GAME, V on ONE, V on WARRIOR, Enter to accept the name, V on difficulty; about 10 s of loading, then Tristram.
+V on NEW GAME, V on ONE (browser only; the DS goes straight to the classes), V on WARRIOR, Enter to accept the name, V on difficulty; about 10 s of loading, then Tristram.
 Headless driver: `KEYS="7:Enter,11:v,14:v:600,40:ArrowUp:4000" node tools/browse.mjs <url> <outdir> <shot times>`
 (key spec `seconds:Key[:holdMs]`).
 
@@ -66,8 +66,9 @@ For testing: `make ... rom DEV=1` builds `build-nds-dev/diablo_nds_dev.nds` with
 
 Stage extracted disc files from `build-web/game/stage/` into `diablo/` on the SD card (for melonDS, point its DLDI SD folder sync at `build-nds/sdroot/`).
 
+- **Next:** one large test on a real DS Lite, checklist in `docs/ds-test-plan.md`. Two players is not offered on the DS; over DS Download Play it is a stretch goal for much later.
 - **Status:** runs on a real DS Lite on bare 4 MB Main RAM (movies, sound, saves, sleep), and in melonDS: front end, Tristram and the dungeon, with additive glows, see-through menus, target outlines and gamma. The game is paced at 30 logic steps a second; a real DS ran dungeon level 1 at 21 to 30 fps before the latest drawing optimisations, which have not been measured on hardware yet.
 - **Audio:** music, speech streams and sound effects through a software SPU (PS1 ADPCM decoded and mixed on the ARM9 at 22 kHz, played by Maxmod).
 - **Movies (DS):** convert them once with `python3 tools/convert_movies.py data/usa/files data/dsv` (needs ffmpeg, about 225 MB) and copy the `.DSV` files to `/diablo/` on the card. Start skips all startup movies, A, B or a tap skips one. Without the files the game skips them.
-- **Touch panel (DS, in progress):** the lower screen has buttons for Inventory, Character, Spell book, Quest log, Automap, Belt, Quick spell, Health and Mana potions, L2, R2 and the debug log. They press whatever buttons the game's control setup uses.
+- **Touch panel (DS, in progress):** the lower screen has buttons for Inventory, Character, Spell book, Quest log, Automap, Belt, Quick spell, Health and Mana potions, L2, R2 and the debug log. They press whatever buttons the game's control setup uses. In the belt list A uses an item; a scroll with a target is then placed with X.
 - **WIP:** movies in the browser build.

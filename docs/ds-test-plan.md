@@ -72,7 +72,8 @@ Every few seconds the log has a `[hw]` line. The fields that matter:
 
 ### F. Deep levels (developer ROM)
 - [ ] Go down to levels 5, 9, 13 and 16 and fight a little on each: speed, graphics, sound.
-- [ ] Level 15: Staff of Lazarus, Cain, the red portal.
+- [ ] Level 15: Staff of Lazarus, Cain, the red portal. Inside: read both books, step on the circle in each
+      room they open, then on the middle circle to reach Lazarus.
 
 ## Bring back
 
